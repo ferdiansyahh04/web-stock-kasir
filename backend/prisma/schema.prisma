@@ -1,0 +1,187 @@
+// Prisma schema - web stok & kasir
+// Ganti provider ke "postgresql" untuk production
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// =========================
+// Users & Auth
+// =========================
+model User {
+  id             Int       @id @default(autoincrement())
+  name           String
+  username       String    @unique
+  password       String
+  role           String    // admin | kasir | gudang
+  phone          String?
+  isActive       Boolean   @default(true)
+  mustChangePwd  Boolean   @default(false)
+  lastLogin      DateTime?
+  createdById    Int?
+  createdBy      User?     @relation("UserCreator", fields: [createdById], references: [id])
+  createdUsers   User[]    @relation("UserCreator")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  transactions   Transaction[]
+  stockMovements StockMovement[]
+  purchaseOrders PurchaseOrder[]
+  activityLogs   ActivityLog[]
+}
+
+// =========================
+// Master: Kategori & Produk
+// =========================
+model Category {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  products  Product[]
+}
+
+model Product {
+  id           Int      @id @default(autoincrement())
+  sku          String   @unique
+  barcode      String?  @unique
+  name         String
+  description  String?
+  unit         String   @default("pcs") // pcs, kg, lusin, dll
+  costPrice    Float    @default(0)
+  sellPrice    Float    @default(0)
+  stock        Int      @default(0)
+  minStock     Int      @default(0)
+  categoryId   Int?
+  category     Category? @relation(fields: [categoryId], references: [id])
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  stockMovements    StockMovement[]
+  transactionItems  TransactionItem[]
+  purchaseOrderItems PurchaseOrderItem[]
+
+  @@index([name])
+  @@index([categoryId])
+}
+
+// =========================
+// Stok: Mutasi
+// =========================
+model StockMovement {
+  id          Int      @id @default(autoincrement())
+  productId   Int
+  product     Product  @relation(fields: [productId], references: [id])
+  type        String   // IN | OUT | ADJUST | SALE | PURCHASE
+  quantity    Int      // positif untuk IN, negatif untuk OUT
+  note        String?
+  refType     String?  // transaction | purchase_order | manual
+  refId       Int?
+  userId      Int
+  user        User     @relation(fields: [userId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([productId])
+  @@index([createdAt])
+}
+
+// =========================
+// Supplier & Purchase
+// =========================
+model Supplier {
+  id        Int      @id @default(autoincrement())
+  name      String
+  contact   String?
+  phone     String?
+  address   String?
+  createdAt DateTime @default(now())
+
+  purchaseOrders PurchaseOrder[]
+}
+
+model PurchaseOrder {
+  id         Int      @id @default(autoincrement())
+  code       String   @unique
+  supplierId Int
+  supplier   Supplier @relation(fields: [supplierId], references: [id])
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id])
+  status     String   @default("PENDING") // PENDING | RECEIVED | CANCELLED
+  total      Float    @default(0)
+  note       String?
+  createdAt  DateTime @default(now())
+  receivedAt DateTime?
+
+  items PurchaseOrderItem[]
+}
+
+model PurchaseOrderItem {
+  id              Int     @id @default(autoincrement())
+  purchaseOrderId Int
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  productId       Int
+  product         Product @relation(fields: [productId], references: [id])
+  quantity        Int
+  costPrice       Float
+  subtotal        Float
+}
+
+// =========================
+// Transaksi / Penjualan
+// =========================
+model Transaction {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique
+  userId      Int      // kasir
+  user        User     @relation(fields: [userId], references: [id])
+  subtotal    Float
+  discount    Float    @default(0)
+  tax         Float    @default(0)
+  total       Float
+  paid        Float
+  change      Float    @default(0)
+  paymentType String   @default("CASH") // CASH | TRANSFER | QRIS | CARD
+  note        String?
+  createdAt   DateTime @default(now())
+
+  items TransactionItem[]
+
+  @@index([createdAt])
+  @@index([userId])
+}
+
+model TransactionItem {
+  id            Int     @id @default(autoincrement())
+  transactionId Int
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  productId     Int
+  product       Product @relation(fields: [productId], references: [id])
+  productName   String
+  sellPrice     Float
+  costPrice     Float
+  quantity      Int
+  subtotal      Float
+}
+
+// =========================
+// Activity Log
+// =========================
+model ActivityLog {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  user        User     @relation(fields: [userId], references: [id])
+  action      String
+  entity      String?
+  entityId    Int?
+  description String?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+}
