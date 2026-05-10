@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import api from '../lib/api';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
+import ReceiptPrint, { printReceipt } from '../components/ReceiptPrint';
+import { useAuth } from '../store/auth';
 import { formatDate, formatRp } from '../lib/format';
-import { Eye } from 'lucide-react';
+import { Eye, Printer } from 'lucide-react';
 
 export default function Transactions() {
+  const tenant = useAuth((s) => s.tenant);
   const [list, setList] = useState([]);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -65,42 +68,21 @@ export default function Transactions() {
         </div>
       </div>
 
-      <Modal open={!!detail} onClose={() => setDetail(null)} title={`Detail ${detail?.code}`} size="lg">
+      <Modal open={!!detail} onClose={() => setDetail(null)} title={`Detail ${detail?.code}`} size="lg"
+        footer={detail && (
+          <>
+            <button onClick={() => setDetail(null)} className="btn-secondary">Tutup</button>
+            <button onClick={() => printReceipt(tenant?.receiptPaper || '80mm')} className="btn-primary">
+              <Printer size={16} /> Cetak Ulang
+            </button>
+          </>
+        )}
+      >
         {detail && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <div><span className="text-slate-500">Waktu:</span> {formatDate(detail.createdAt)}</div>
-              <div><span className="text-slate-500">Kasir:</span> {detail.user?.name}</div>
-              <div><span className="text-slate-500">Bayar:</span> {detail.paymentType}</div>
-              <div><span className="text-slate-500">Catatan:</span> {detail.note || '-'}</div>
-            </div>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50">
-                <tr>
-                  <th className="p-2 text-left">Produk</th>
-                  <th className="p-2 text-right">Qty</th>
-                  <th className="p-2 text-right">Harga</th>
-                  <th className="p-2 text-right">Subtotal</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.items.map((it) => (
-                  <tr key={it.id} className="border-t">
-                    <td className="p-2">{it.productName}</td>
-                    <td className="p-2 text-right">{it.quantity}</td>
-                    <td className="p-2 text-right">{formatRp(it.sellPrice)}</td>
-                    <td className="p-2 text-right">{formatRp(it.subtotal)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="border-t pt-3 space-y-1 text-sm">
-              <div className="flex justify-between"><span>Subtotal</span><span>{formatRp(detail.subtotal)}</span></div>
-              <div className="flex justify-between"><span>Diskon</span><span>-{formatRp(detail.discount)}</span></div>
-              <div className="flex justify-between"><span>Pajak</span><span>{formatRp(detail.tax)}</span></div>
-              <div className="flex justify-between font-bold text-base"><span>Total</span><span>{formatRp(detail.total)}</span></div>
-              <div className="flex justify-between"><span>Bayar</span><span>{formatRp(detail.paid)}</span></div>
-              <div className="flex justify-between"><span>Kembali</span><span>{formatRp(detail.change)}</span></div>
+            {/* Preview receipt — sekaligus dipakai untuk print (via #receipt-print-area) */}
+            <div className="flex justify-center">
+              <ReceiptPrint trx={detail} tenant={tenant} />
             </div>
           </div>
         )}

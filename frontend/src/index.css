@@ -38,3 +38,78 @@
 }
 
 html, body, #root { height: 100%; }
+
+/* ===================================================================
+   Thermal receipt printing.
+   Cara pakai:
+   - Render <ReceiptPrint trx={trx} tenant={tenant} /> di dalam modal.
+     Komponen akan dibungkus #receipt-print-area dengan kelas paper size.
+   - Di mode normal (screen): receipt tampak dalam modal dengan lebar tetap.
+   - Di mode print (@media print): semua body hidden kecuali #receipt-print-area.
+   - OS dialog print akan pakai @page size yang di-set.
+   =================================================================== */
+
+.receipt-paper {
+  font-family: 'Courier New', 'Consolas', 'Menlo', monospace;
+  color: #000;
+  background: #fff;
+  /* Di layar: tampilkan sesuai lebar paper dalam pixel approximation */
+  padding: 8px;
+  margin: 0 auto;
+}
+.receipt-paper.receipt-58 { width: 220px; font-size: 11px; line-height: 1.25; }
+.receipt-paper.receipt-80 { width: 300px; font-size: 12px; line-height: 1.3; }
+
+.receipt-header { text-align: center; margin-bottom: 4px; }
+.receipt-store  { font-weight: 700; font-size: 1.1em; text-transform: uppercase; }
+.receipt-sub    { font-size: 0.9em; }
+
+.receipt-meta   { margin: 4px 0; }
+.receipt-hr     { border-top: 1px dashed #000; margin: 4px 0; }
+
+.receipt-item        { margin-bottom: 2px; }
+.receipt-item-name   { }
+.receipt-item-line   { display: flex; justify-content: space-between; }
+
+.receipt-totals      { }
+.receipt-row         { display: flex; justify-content: space-between; }
+.receipt-bold        { font-weight: 700; }
+.receipt-footer      { text-align: center; margin-top: 4px; font-size: 0.9em; }
+.receipt-loyalty     { font-size: 0.9em; margin: 4px 0; }
+.receipt-branding    { text-align: center; margin-top: 4px; font-size: 0.75em; color: #666; font-style: italic; border-top: 1px dotted #999; padding-top: 2px; }
+
+@media print {
+  /* Hilangkan semua kecuali area receipt */
+  body * {
+    visibility: hidden;
+  }
+  #receipt-print-area,
+  #receipt-print-area * {
+    visibility: visible;
+  }
+  #receipt-print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+  }
+
+  /* Set paper size sesuai kertas thermal.
+     58mm roll biasanya printable 48mm; 80mm roll printable 72mm.
+     OS driver akan adapt ke lebar fisik sebenarnya. */
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+  .receipt-58 { width: 58mm !important; font-size: 10pt !important; }
+  .receipt-80 { width: 80mm !important; font-size: 11pt !important; }
+
+  /* Hilangkan shadow, border radius, bg-color yang mengganggu */
+  .receipt-paper {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 2mm !important;
+  }
+}

@@ -1,8 +1,11 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import api from '../lib/api';
 import { useAuth } from '../store/auth';
 import {
   LayoutDashboard, ShoppingCart, Package, Layers, Boxes, Truck, FileText,
-  Users as UsersIcon, Activity, BarChart3, LogOut, KeyRound, Tag
+  Users as UsersIcon, Activity, BarChart3, LogOut, KeyRound, Tag, AlertTriangle, Sparkles,
+  Settings as SettingsIcon, Wallet, UserCircle
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -10,6 +13,8 @@ const menu = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin', 'kasir', 'gudang'] },
   { to: '/pos', label: 'Kasir (POS)', icon: ShoppingCart, roles: ['admin', 'kasir'] },
   { to: '/transactions', label: 'Transaksi', icon: FileText, roles: ['admin', 'kasir'] },
+  { to: '/cashflow', label: 'Kas Operasional', icon: Wallet, roles: ['admin', 'kasir'] },
+  { to: '/customers', label: 'Pelanggan', icon: UserCircle, roles: ['admin', 'kasir'] },
   { to: '/products', label: 'Produk', icon: Package, roles: ['admin', 'kasir', 'gudang'] },
   { to: '/categories', label: 'Kategori', icon: Tag, roles: ['admin'] },
   { to: '/stock', label: 'Stok / Mutasi', icon: Boxes, roles: ['admin', 'gudang'] },
@@ -18,16 +23,60 @@ const menu = [
   { to: '/reports', label: 'Laporan', icon: BarChart3, roles: ['admin'] },
   { to: '/users', label: 'Karyawan', icon: UsersIcon, roles: ['admin'] },
   { to: '/activities', label: 'Aktivitas', icon: Activity, roles: ['admin'] },
+  { to: '/settings', label: 'Pengaturan', icon: SettingsIcon, roles: ['admin'] },
 ];
 
+function getTrialBanner(tenant) {
+  if (!tenant) return null;
+  if (tenant.status === 'SUSPENDED') {
+    return {
+      tone: 'red',
+      icon: AlertTriangle,
+      text: 'Akses toko dibekukan. Operasi tulis (simpan/edit) diblokir.',
+    };
+  }
+  if (tenant.status === 'TRIAL' && tenant.trialEndsAt) {
+    const end = new Date(tenant.trialEndsAt);
+    const ms = end - new Date();
+    if (ms < 0) {
+      return { tone: 'red', icon: AlertTriangle, text: 'Masa trial sudah habis.' };
+    }
+    const days = Math.ceil(ms / 86400000);
+    if (days <= 3) {
+      return {
+        tone: 'amber',
+        icon: Sparkles,
+        text: `Trial berakhir dalam ${days} hari. Upgrade agar fitur tetap aktif.`,
+      };
+    }
+  }
+  return null;
+}
+
 export default function Layout() {
-  const { user, logout } = useAuth();
+  const { user, tenant, setTenant, logout } = useAuth();
   const navigate = useNavigate();
+
+  // Refresh tenant info (termasuk limits + usage) tiap mount dan tiap 2 menit
+  useEffect(() => {
+    const refresh = () => {
+      api.get('/tenant').then((r) => setTenant(r.data)).catch(() => {});
+    };
+    refresh();
+    const t = setInterval(refresh, 2 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [setTenant]);
 
   const handleLogout = () => {
     logout();
     navigate('/login');
   };
+
+  const banner = getTrialBanner(tenant);
+  const bannerClass = {
+    red: 'bg-red-100 text-red-800 border-red-200',
+    amber: 'bg-amber-100 text-amber-800 border-amber-200',
+  }[banner?.tone];
 
   const roleBadge = {
     admin: 'bg-blue-100 text-blue-700',
@@ -39,8 +88,12 @@ export default function Layout() {
     <div className="min-h-screen flex">
       <aside className="w-64 bg-slate-900 text-slate-100 flex flex-col">
         <div className="px-5 py-5 border-b border-slate-800">
-          <Link to="/" className="text-lg font-bold tracking-tight">Stok & Kasir</Link>
-          <div className="text-xs text-slate-400 mt-0.5">Toko Management</div>
+          <Link to="/" className="block text-lg font-bold tracking-tight truncate">
+            {tenant?.name || 'Posiva Kasir'}
+          </Link>
+          <div className="text-xs text-slate-400 mt-0.5 font-mono">
+            {tenant?.slug ? `@${tenant.slug}` : 'Toko Management'}
+          </div>
         </div>
 
         <nav className="flex-1 overflow-y-auto py-3">
@@ -88,6 +141,12 @@ export default function Layout() {
       </aside>
 
       <main className="flex-1 overflow-auto">
+        {banner && (
+          <div className={clsx('px-4 py-2 text-sm flex items-center gap-2 border-b', bannerClass)}>
+            <banner.icon size={16} />
+            <span>{banner.text}</span>
+          </div>
+        )}
         <Outlet />
       </main>
     </div>
