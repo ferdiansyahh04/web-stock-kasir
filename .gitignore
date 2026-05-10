@@ -1,13 +1,32 @@
+# Dependencies
 node_modules/
+
+# Build output
 dist/
 build/
+
+# Environment files (never commit real secrets)
 .env
 .env.local
-*.log
-.DS_Store
-coverage/
+.env.production
+.env.development
+
+# Local SQLite (dev only — we use Postgres now)
 backend/prisma/*.db
 backend/prisma/*.db-journal
 backend/prisma/dev.db*
+
+# Logs
+*.log
+
+# Tarballs & backup artifacts generated during deploy
+*.tar.gz
+*.backup-*
+
+# IDE / OS
+.DS_Store
 .vscode/
 .idea/
+
+# Coverage
+coverage/

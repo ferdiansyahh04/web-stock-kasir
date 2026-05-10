@@ -5,8 +5,13 @@ COPY package*.json ./
 RUN npm ci || npm install
 
 COPY . .
+
+# Build-time Vite env. Nilainya di-embed ke bundle statis.
 ARG VITE_API_URL=/api
+ARG VITE_APP_BASE_DOMAIN=
 ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_APP_BASE_DOMAIN=$VITE_APP_BASE_DOMAIN
+
 RUN npm run build
 
 FROM nginx:1.27-alpine

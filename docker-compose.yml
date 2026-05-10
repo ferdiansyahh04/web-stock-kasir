@@ -1,18 +1,42 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kasir-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kasir}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kasir-pass-aman}
+      POSTGRES_DB: ${POSTGRES_DB:-kasir}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    # Tidak publish port ke host. Untuk akses dari host (dev): pakai
+    # `docker compose exec postgres psql ...` atau SSH tunnel, JANGAN buka port.
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   backend:
     build: ./backend
     container_name: kasir-backend
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
       - NODE_ENV=production
       - PORT=4000
-      - DATABASE_URL=file:/data/prod.db
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-kasir}:${POSTGRES_PASSWORD:-kasir-pass-aman}@postgres:5432/${POSTGRES_DB:-kasir}?schema=public
       - JWT_SECRET=${JWT_SECRET:-ganti-secret-minimal-32-karakter-ya}
       - JWT_EXPIRES_IN=8h
       - CORS_ORIGIN=${CORS_ORIGIN:-http://localhost:8080}
       - BCRYPT_ROUNDS=10
-    volumes:
-      - kasir-data:/data
+      - TRIAL_DAYS=${TRIAL_DAYS:-14}
+      - RESERVED_SLUGS=${RESERVED_SLUGS:-admin,api,www,app,public,signup,login,help,status,kiro,platform,support,billing,mail,auth,docs}
+      - APP_BASE_DOMAIN=${APP_BASE_DOMAIN:-localhost}
     expose:
       - "4000"
 
@@ -20,13 +44,16 @@ services:
     build:
       context: ./frontend
       args:
-        - VITE_API_URL=/api
+        - VITE_API_URL=${VITE_API_URL:-/api}
+        - VITE_APP_BASE_DOMAIN=${APP_BASE_DOMAIN:-}
     container_name: kasir-frontend
     restart: unless-stopped
+    # Bind hanya ke loopback. Caddy di host (port 80/443) yang proxy ke sini.
+    # Untuk dev tanpa Caddy, ganti ke "8080:80" di docker-compose.override.yml.
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     depends_on:
       - backend
 
 volumes:
-  kasir-data:
+  pg-data:
