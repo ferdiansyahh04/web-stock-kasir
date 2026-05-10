@@ -1,29 +1,38 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { LogIn, Store } from 'lucide-react';
 import api from '../lib/api';
 import { useAuth } from '../store/auth';
+import { getSlugFromLocation } from '../lib/tenant';
 
 export default function Login() {
   const navigate = useNavigate();
   const login = useAuth((s) => s.login);
+
+  const [slug, setSlug] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const auto = getSlugFromLocation();
+    if (auto) setSlug(auto);
+  }, []);
 
   const submit = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
-      const { data } = await api.post('/auth/login', { username, password });
-      login(data.token, data.user);
+      const { data } = await api.post('/auth/login', {
+        slug: slug.trim().toLowerCase(),
+        username: username.trim().toLowerCase(),
+        password,
+      });
+      login(data.token, data.user, data.tenant);
       toast.success(`Selamat datang, ${data.user.name}`);
-      if (data.user.mustChangePwd) {
-        navigate('/change-password');
-      } else {
-        navigate('/dashboard');
-      }
+      if (data.user.mustChangePwd) navigate('/change-password');
+      else navigate('/dashboard');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Gagal login');
     } finally {
@@ -38,10 +47,26 @@ export default function Login() {
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/10 backdrop-blur mb-3">
             <Store size={32} className="text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-white">Stok & Kasir</h1>
-          <p className="text-white/70 text-sm mt-1">Silakan masuk untuk melanjutkan</p>
+          <h1 className="text-2xl font-bold text-white">Posiva Kasir</h1>
+          <p className="text-white/70 text-sm mt-1">Masuk ke toko Anda</p>
         </div>
         <form onSubmit={submit} className="card p-6 space-y-4">
+          <div>
+            <label className="label">Kode Toko</label>
+            <input
+              type="text"
+              className="input"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              placeholder="contoh: tokobudi"
+              autoCapitalize="none"
+              autoFocus={!slug}
+              required
+            />
+            <p className="text-xs text-slate-400 mt-1">
+              Kode toko yang kamu buat saat daftar
+            </p>
+          </div>
           <div>
             <label className="label">Username</label>
             <input
@@ -49,7 +74,8 @@ export default function Login() {
               className="input"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              autoFocus
+              autoCapitalize="none"
+              autoFocus={!!slug}
               required
             />
           </div>
@@ -66,8 +92,11 @@ export default function Login() {
           <button type="submit" disabled={loading} className="btn-primary w-full">
             <LogIn size={18} /> {loading ? 'Memproses...' : 'Masuk'}
           </button>
-          <div className="text-xs text-slate-400 text-center pt-2 border-t border-slate-100">
-            Default: admin/admin123 · kasir/kasir123 · gudang/gudang123
+          <div className="text-xs text-slate-500 text-center pt-3 border-t border-slate-100">
+            Belum punya toko?{' '}
+            <Link to="/signup" className="text-brand-700 font-semibold hover:underline">
+              Daftar gratis
+            </Link>
           </div>
         </form>
       </div>

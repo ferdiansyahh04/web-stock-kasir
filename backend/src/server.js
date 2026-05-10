@@ -6,6 +6,9 @@ import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 
 import authRoutes from './routes/auth.routes.js';
+import publicRoutes from './routes/public.routes.js';
+import tenantRoutes from './routes/tenant.routes.js';
+import platformRoutes from './routes/platform.routes.js';
 import userRoutes from './routes/user.routes.js';
 import categoryRoutes from './routes/category.routes.js';
 import productRoutes from './routes/product.routes.js';
@@ -15,30 +18,81 @@ import purchaseRoutes from './routes/purchase.routes.js';
 import transactionRoutes from './routes/transaction.routes.js';
 import reportRoutes from './routes/report.routes.js';
 import activityRoutes from './routes/activity.routes.js';
+import cashflowRoutes from './routes/cashflow.routes.js';
+import customerRoutes from './routes/customer.routes.js';
 import { errorHandler } from './middleware/error.js';
+import { authenticate, enforceTenantStatus } from './middleware/auth.js';
 
 const app = express();
 
-app.use(helmet());
-app.use(cors({ origin: process.env.CORS_ORIGIN?.split(',') || '*', credentials: true }));
-app.use(express.json({ limit: '1mb' }));
-app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+app.set('trust proxy', 1); // di belakang nginx/caddy
 
-// Rate limit global (login punya limiter sendiri)
+app.use(helmet());
+
+// CORS:
+// - mode same-origin (frontend nginx proxy /api): CORS_ORIGIN bisa diisi apa saja, tidak terpakai.
+// - mode cross-origin (split deployment): izinkan CORS_ORIGIN (comma separated) + semua subdomain
+//   dari APP_BASE_DOMAIN agar setiap tenant subdomain otomatis trusted.
+const allowlist = (process.env.CORS_ORIGIN || '').split(',').map((s) => s.trim()).filter(Boolean);
+const baseDomain = (process.env.APP_BASE_DOMAIN || '').trim().toLowerCase();
+
+function originChecker(origin, cb) {
+  if (!origin) return cb(null, true); // same-origin / curl
+  try {
+    const hostname = new URL(origin).hostname.toLowerCase();
+    if (allowlist.includes(origin)) return cb(null, true);
+    if (baseDomain && (hostname === baseDomain || hostname.endsWith('.' + baseDomain))) {
+      return cb(null, true);
+    }
+    return cb(new Error('Origin tidak diizinkan oleh CORS: ' + origin));
+  } catch {
+    return cb(new Error('Origin tidak valid'));
+  }
+}
+
+app.use(cors({ origin: originChecker, credentials: true }));
+app.use(express.json({ limit: '1mb' }));
+
+// Morgan dengan custom token tenant untuk audit-ability.
+morgan.token('tenant', (req) => req.tenantSlug || '-');
+morgan.token('uid', (req) => String(req.user?.id || '-'));
+const morganFormat = process.env.NODE_ENV === 'production'
+  ? ':remote-addr - :uid [:tenant] ":method :url" :status :res[content-length] - :response-time ms'
+  : 'dev';
+app.use(morgan(morganFormat));
+
+// Rate limit global (endpoint sensitif punya limiter sendiri)
 app.use(rateLimit({ windowMs: 60 * 1000, max: 200 }));
 
 app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 
+// Public (signup, login, tenant lookup) — TIDAK butuh auth.
+app.use('/api/public', publicRoutes);
 app.use('/api/auth', authRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/categories', categoryRoutes);
-app.use('/api/products', productRoutes);
-app.use('/api/stock', stockRoutes);
-app.use('/api/suppliers', supplierRoutes);
-app.use('/api/purchases', purchaseRoutes);
-app.use('/api/transactions', transactionRoutes);
-app.use('/api/reports', reportRoutes);
-app.use('/api/activities', activityRoutes);
+
+// Platform admin — endpoint super-admin operator SaaS.
+// JWT dan middleware-nya terpisah total dari tenant.
+app.use('/api/platform', platformRoutes);
+
+// Semua endpoint berikut butuh auth + cek status tenant untuk operasi write.
+const guarded = express.Router();
+guarded.use(authenticate);
+guarded.use(enforceTenantStatus);
+
+guarded.use('/users', userRoutes);
+guarded.use('/tenant', tenantRoutes);
+guarded.use('/categories', categoryRoutes);
+guarded.use('/products', productRoutes);
+guarded.use('/stock', stockRoutes);
+guarded.use('/suppliers', supplierRoutes);
+guarded.use('/purchases', purchaseRoutes);
+guarded.use('/transactions', transactionRoutes);
+guarded.use('/reports', reportRoutes);
+guarded.use('/activities', activityRoutes);
+guarded.use('/cashflow', cashflowRoutes);
+guarded.use('/customers', customerRoutes);
+
+app.use('/api', guarded);
 
 app.use((req, res) => res.status(404).json({ message: 'Endpoint tidak ditemukan' }));
 app.use(errorHandler);
