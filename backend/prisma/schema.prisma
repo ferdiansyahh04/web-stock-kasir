@@ -1,93 +1,192 @@
-// Prisma schema - web stok & kasir
-// Ganti provider ke "postgresql" untuk production
+// Prisma schema - web stok & kasir (SaaS multi-tenant)
+// PostgreSQL adalah provider wajib untuk mode SaaS. Lihat .kiro/specs/saas-multi-tenant/.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+// =========================
+// Platform Admin (super-admin untuk operator SaaS)
+// =========================
+// PENTING: tidak nempel ke Tenant. JWT punya claim type='platform' supaya
+// tidak bisa re-use untuk akses endpoint tenant, dan vice versa.
+model PlatformAdmin {
+  id        Int      @id @default(autoincrement())
+  username  String   @unique
+  email     String?
+  name      String
+  password  String
+  role      String   @default("owner") // owner | support
+  isActive  Boolean  @default(true)
+  lastLogin DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  actions   PlatformAction[]
+}
+
+// Audit log aksi platform admin (suspend tenant, extend trial, dll)
+model PlatformAction {
+  id        Int      @id @default(autoincrement())
+  adminId   Int
+  admin     PlatformAdmin @relation(fields: [adminId], references: [id])
+  action    String   // suspend_tenant | reactivate_tenant | extend_trial | update_plan | delete_tenant
+  tenantId  Int?
+  metadata  String?  // JSON string
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([adminId])
+  @@index([createdAt])
+}
+
+// =========================
+// Tenant (toko pelanggan SaaS)
+// =========================
+model Tenant {
+  id           Int       @id @default(autoincrement())
+  slug         String    @unique
+  name         String
+  plan         String    @default("TRIAL") // TRIAL | FREE | PRO
+  status       String    @default("TRIAL") // TRIAL | ACTIVE | SUSPENDED | CANCELLED
+  trialEndsAt  DateTime?
+  ownerUserId  Int?
+  contactEmail String?
+  contactPhone String?
+
+  // Pengaturan untuk tampilan struk / receipt
+  receiptAddress  String? // Alamat toko (max 2 baris)
+  receiptPhone    String? // Nomor telepon toko (bisa beda dengan contactPhone)
+  receiptFooter   String? // Pesan footer ("Terima kasih", dll)
+  receiptPaper    String  @default("80mm") // "58mm" | "80mm"
+
+  // Loyalty program settings
+  loyaltyEnabled    Boolean @default(false)
+  loyaltyEarnRate   Int     @default(1000) // 1 poin per N rupiah. Default: 1 poin / Rp 1.000
+  loyaltyRedeemRate Int     @default(1)    // 1 poin = N rupiah potongan. Default: 1 poin = Rp 1
+
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  users              User[]
+  categories         Category[]
+  products           Product[]
+  stockMovements     StockMovement[]
+  suppliers          Supplier[]
+  purchaseOrders     PurchaseOrder[]
+  purchaseOrderItems PurchaseOrderItem[]
+  transactions       Transaction[]
+  transactionItems   TransactionItem[]
+  activityLogs       ActivityLog[]
+  cashFlows          CashFlow[]
+  customers          Customer[]
+
+  @@index([status])
 }
 
 // =========================
 // Users & Auth
 // =========================
 model User {
-  id             Int       @id @default(autoincrement())
-  name           String
-  username       String    @unique
-  password       String
-  role           String    // admin | kasir | gudang
-  phone          String?
-  isActive       Boolean   @default(true)
-  mustChangePwd  Boolean   @default(false)
-  lastLogin      DateTime?
-  createdById    Int?
-  createdBy      User?     @relation("UserCreator", fields: [createdById], references: [id])
-  createdUsers   User[]    @relation("UserCreator")
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id            Int       @id @default(autoincrement())
+  tenantId      Int
+  tenant        Tenant    @relation(fields: [tenantId], references: [id])
+  name          String
+  username      String
+  password      String
+  role          String // admin | kasir | gudang
+  phone         String?
+  isActive      Boolean   @default(true)
+  mustChangePwd Boolean   @default(false)
+  lastLogin     DateTime?
+  createdById   Int?
+  createdBy     User?     @relation("UserCreator", fields: [createdById], references: [id])
+  createdUsers  User[]    @relation("UserCreator")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   transactions   Transaction[]
   stockMovements StockMovement[]
   purchaseOrders PurchaseOrder[]
   activityLogs   ActivityLog[]
+  cashFlows      CashFlow[]
+
+  @@unique([tenantId, username])
+  @@index([tenantId])
 }
 
 // =========================
 // Master: Kategori & Produk
 // =========================
 model Category {
-  id        Int       @id @default(autoincrement())
-  name      String    @unique
-  createdAt DateTime  @default(now())
-  products  Product[]
+  id        Int      @id @default(autoincrement())
+  tenantId  Int
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String
+  createdAt DateTime @default(now())
+
+  products Product[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
 }
 
 model Product {
-  id           Int      @id @default(autoincrement())
-  sku          String   @unique
-  barcode      String?  @unique
-  name         String
-  description  String?
-  unit         String   @default("pcs") // pcs, kg, lusin, dll
-  costPrice    Float    @default(0)
-  sellPrice    Float    @default(0)
-  stock        Int      @default(0)
-  minStock     Int      @default(0)
-  categoryId   Int?
-  category     Category? @relation(fields: [categoryId], references: [id])
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id          Int       @id @default(autoincrement())
+  tenantId    Int
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  sku         String
+  barcode     String?
+  name        String
+  description String?
+  unit        String    @default("pcs") // pcs, kg, lusin, dll
+  costPrice   Float     @default(0)
+  sellPrice   Float     @default(0)
+  stock       Int       @default(0)
+  minStock    Int       @default(0)
+  categoryId  Int?
+  category    Category? @relation(fields: [categoryId], references: [id])
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  stockMovements    StockMovement[]
-  transactionItems  TransactionItem[]
+  stockMovements     StockMovement[]
+  transactionItems   TransactionItem[]
   purchaseOrderItems PurchaseOrderItem[]
 
-  @@index([name])
-  @@index([categoryId])
+  @@unique([tenantId, sku])
+  @@unique([tenantId, barcode])
+  @@index([tenantId])
+  @@index([tenantId, name])
+  @@index([tenantId, categoryId])
 }
 
 // =========================
 // Stok: Mutasi
 // =========================
 model StockMovement {
-  id          Int      @id @default(autoincrement())
-  productId   Int
-  product     Product  @relation(fields: [productId], references: [id])
-  type        String   // IN | OUT | ADJUST | SALE | PURCHASE
-  quantity    Int      // positif untuk IN, negatif untuk OUT
-  note        String?
-  refType     String?  // transaction | purchase_order | manual
-  refId       Int?
-  userId      Int
-  user        User     @relation(fields: [userId], references: [id])
-  createdAt   DateTime @default(now())
+  id        Int      @id @default(autoincrement())
+  tenantId  Int
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  productId Int
+  product   Product  @relation(fields: [productId], references: [id])
+  type      String // IN | OUT | ADJUST | SALE | PURCHASE
+  quantity  Int // positif untuk IN, negatif untuk OUT
+  note      String?
+  refType   String? // transaction | purchase_order | manual
+  refId     Int?
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
 
-  @@index([productId])
-  @@index([createdAt])
+  @@index([tenantId])
+  @@index([tenantId, productId])
+  @@index([tenantId, createdAt])
 }
 
 // =========================
@@ -95,6 +194,8 @@ model StockMovement {
 // =========================
 model Supplier {
   id        Int      @id @default(autoincrement())
+  tenantId  Int
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
   name      String
   contact   String?
   phone     String?
@@ -102,33 +203,45 @@ model Supplier {
   createdAt DateTime @default(now())
 
   purchaseOrders PurchaseOrder[]
+
+  @@index([tenantId])
 }
 
 model PurchaseOrder {
-  id         Int      @id @default(autoincrement())
-  code       String   @unique
+  id         Int       @id @default(autoincrement())
+  tenantId   Int
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+  code       String
   supplierId Int
-  supplier   Supplier @relation(fields: [supplierId], references: [id])
+  supplier   Supplier  @relation(fields: [supplierId], references: [id])
   userId     Int
-  user       User     @relation(fields: [userId], references: [id])
-  status     String   @default("PENDING") // PENDING | RECEIVED | CANCELLED
-  total      Float    @default(0)
+  user       User      @relation(fields: [userId], references: [id])
+  status     String    @default("PENDING") // PENDING | RECEIVED | CANCELLED
+  total      Float     @default(0)
   note       String?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
   receivedAt DateTime?
 
   items PurchaseOrderItem[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
 }
 
 model PurchaseOrderItem {
-  id              Int     @id @default(autoincrement())
+  id              Int           @id @default(autoincrement())
+  tenantId        Int
+  tenant          Tenant        @relation(fields: [tenantId], references: [id])
   purchaseOrderId Int
   purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   productId       Int
-  product         Product @relation(fields: [productId], references: [id])
+  product         Product       @relation(fields: [productId], references: [id])
   quantity        Int
   costPrice       Float
   subtotal        Float
+
+  @@index([tenantId])
 }
 
 // =========================
@@ -136,9 +249,13 @@ model PurchaseOrderItem {
 // =========================
 model Transaction {
   id          Int      @id @default(autoincrement())
-  code        String   @unique
-  userId      Int      // kasir
+  tenantId    Int
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  code        String
+  userId      Int // kasir
   user        User     @relation(fields: [userId], references: [id])
+  customerId  Int?
+  customer    Customer? @relation(fields: [customerId], references: [id])
   subtotal    Float
   discount    Float    @default(0)
   tax         Float    @default(0)
@@ -146,26 +263,35 @@ model Transaction {
   paid        Float
   change      Float    @default(0)
   paymentType String   @default("CASH") // CASH | TRANSFER | QRIS | CARD
+  pointsEarned   Int   @default(0)
+  pointsRedeemed Int   @default(0)
   note        String?
   createdAt   DateTime @default(now())
 
   items TransactionItem[]
 
-  @@index([createdAt])
-  @@index([userId])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, userId])
+  @@index([tenantId, customerId])
 }
 
 model TransactionItem {
-  id            Int     @id @default(autoincrement())
+  id            Int         @id @default(autoincrement())
+  tenantId      Int
+  tenant        Tenant      @relation(fields: [tenantId], references: [id])
   transactionId Int
   transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   productId     Int
-  product       Product @relation(fields: [productId], references: [id])
+  product       Product     @relation(fields: [productId], references: [id])
   productName   String
   sellPrice     Float
   costPrice     Float
   quantity      Int
   subtotal      Float
+
+  @@index([tenantId])
 }
 
 // =========================
@@ -173,6 +299,8 @@ model TransactionItem {
 // =========================
 model ActivityLog {
   id          Int      @id @default(autoincrement())
+  tenantId    Int
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
   userId      Int
   user        User     @relation(fields: [userId], references: [id])
   action      String
@@ -182,6 +310,58 @@ model ActivityLog {
   ipAddress   String?
   createdAt   DateTime @default(now())
 
-  @@index([userId])
-  @@index([createdAt])
+  @@index([tenantId])
+  @@index([tenantId, userId])
+  @@index([tenantId, createdAt])
+}
+
+// =========================
+// Kas Operasional (Cash Flow)
+// Pemasukan/pengeluaran non-penjualan: beli plastik, bayar listrik,
+// setoran owner, pinjaman, dll.
+// =========================
+model CashFlow {
+  id        Int      @id @default(autoincrement())
+  tenantId  Int
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  type      String // IN | OUT
+  category  String // bebas: Listrik, Beli Plastik, Setoran Owner, dll
+  amount    Float
+  note      String?
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, type])
+}
+
+// =========================
+// Customer (pelanggan loyalty)
+// Phone dipakai sebagai identifier utama karena paling umum di Indonesia.
+// Tenant-scoped dengan @@unique([tenantId, phone]).
+// =========================
+model Customer {
+  id             Int      @id @default(autoincrement())
+  tenantId       Int
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+  name           String
+  phone          String
+  email          String?
+  address        String?
+  notes          String?
+  totalPoints    Int      @default(0)
+  totalSpending  Float    @default(0)
+  transactionCount Int    @default(0)
+  lastTransactionAt DateTime?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  transactions Transaction[]
+
+  @@unique([tenantId, phone])
+  @@index([tenantId])
+  @@index([tenantId, name])
 }

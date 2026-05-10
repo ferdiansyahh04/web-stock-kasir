@@ -1,0 +1,15 @@
+* text=auto eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.ico binary
+*.svg binary
+
+# Prisma migrations MUST be LF (BOM/CRLF breaks migrate deploy)
+*.prisma text eol=lf
+*.toml   text eol=lf
+*.sql    text eol=lf
+
+# Shell scripts LF only
+*.sh text eol=lf
