@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import prisma from '../lib/prisma.js';
-import { authenticate, authorize } from '../middleware/auth.js';
+import { authorize } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 
 const router = Router();
-router.use(authenticate, authorize('admin'));
+router.use(authorize('admin'));
 
 router.get('/', asyncHandler(async (req, res) => {
   const { userId, action, limit } = req.query;

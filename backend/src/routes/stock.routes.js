@@ -1,12 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import prisma from '../lib/prisma.js';
-import { authenticate, authorize } from '../middleware/auth.js';
+import { authorize } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { logActivity } from '../lib/logger.js';
 
 const router = Router();
-router.use(authenticate);
 
 // Riwayat mutasi
 router.get('/movements', asyncHandler(async (req, res) => {

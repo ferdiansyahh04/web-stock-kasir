@@ -2,9 +2,10 @@ import { Router } from 'express';
 import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import prisma from '../lib/prisma.js';
-import { authenticate, authorize } from '../middleware/auth.js';
+import { authorize } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { logActivity } from '../lib/logger.js';
+import { ensureUnderQuota, ensureAllowedUserRole } from '../middleware/planGate.js';
 
 const router = Router();
 
@@ -28,8 +29,6 @@ const updateSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
-router.use(authenticate);
-
 // List (admin)
 router.get('/', authorize('admin'), asyncHandler(async (req, res) => {
   const users = await prisma.user.findMany({
@@ -40,7 +39,7 @@ router.get('/', authorize('admin'), asyncHandler(async (req, res) => {
 }));
 
 // Create (admin)
-router.post('/', authorize('admin'), asyncHandler(async (req, res) => {
+router.post('/', authorize('admin'), ensureUnderQuota('user'), ensureAllowedUserRole(), asyncHandler(async (req, res) => {
   const data = createSchema.parse(req.body);
   const hash = await bcrypt.hash(data.password, parseInt(process.env.BCRYPT_ROUNDS || '10', 10));
   const user = await prisma.user.create({
@@ -60,7 +59,7 @@ router.post('/', authorize('admin'), asyncHandler(async (req, res) => {
 }));
 
 // Update (admin)
-router.put('/:id', authorize('admin'), asyncHandler(async (req, res) => {
+router.put('/:id', authorize('admin'), ensureAllowedUserRole(), asyncHandler(async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const data = updateSchema.parse(req.body);
   const user = await prisma.user.update({

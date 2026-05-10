@@ -1,11 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import prisma from '../lib/prisma.js';
-import { authenticate, authorize } from '../middleware/auth.js';
+import { authorize } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 
 const router = Router();
-router.use(authenticate);
 
 router.get('/', asyncHandler(async (req, res) => {
   const categories = await prisma.category.findMany({

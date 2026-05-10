@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Edit2, KeyRound, PowerOff, Power } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
-import { useAuth } from '../store/auth';
+import { useAuth, getQuota } from '../store/auth';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
 import { formatDate } from '../lib/format';
@@ -11,6 +11,9 @@ const empty = { name: '', username: '', password: '', role: 'kasir', phone: '' }
 
 export default function Users() {
   const me = useAuth((s) => s.user);
+  const tenant = useAuth((s) => s.tenant);
+  const allowedRoles = tenant?.limits?.allowedUserRoles || ['admin', 'kasir', 'gudang'];
+  const userQuota = getQuota(tenant, 'user');
   const [list, setList] = useState([]);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
@@ -71,8 +74,12 @@ export default function Users() {
     <div>
       <PageHeader
         title="Karyawan"
-        subtitle="Manajemen akun & hak akses"
-        actions={<button onClick={openCreate} className="btn-primary"><Plus size={18} /> Tambah Karyawan</button>}
+        subtitle={userQuota.isUnlimited
+          ? 'Manajemen akun & hak akses'
+          : `Manajemen akun · ${userQuota.current}/${userQuota.limit} user`
+        }
+        actions={<button onClick={openCreate} className="btn-primary"
+          disabled={!userQuota.isUnlimited && userQuota.current >= userQuota.limit}><Plus size={18} /> Tambah Karyawan</button>}
       />
       <div className="p-8">
         <div className="card overflow-hidden">
@@ -143,10 +150,15 @@ export default function Users() {
           )}
           <div><label className="label">Role</label>
             <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-              <option value="admin">Admin / Pemilik</option>
-              <option value="kasir">Kasir</option>
-              <option value="gudang">Staf Gudang</option>
+              {allowedRoles.includes('admin') && <option value="admin">Admin / Pemilik</option>}
+              {allowedRoles.includes('kasir') && <option value="kasir">Kasir</option>}
+              {allowedRoles.includes('gudang') && <option value="gudang">Staf Gudang</option>}
             </select>
+            {!allowedRoles.includes('gudang') && (
+              <p className="text-xs text-amber-700 mt-1">
+                🔒 Role Staf Gudang hanya tersedia di plan PRO
+              </p>
+            )}
           </div>
           <div><label className="label">Telepon</label>
             <input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
