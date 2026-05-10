@@ -1,0 +1,288 @@
+import { useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
+import { Plus, Trash2, ArrowDownCircle, ArrowUpCircle, Wallet, TrendingUp, TrendingDown } from 'lucide-react';
+import api from '../lib/api';
+import PageHeader from '../components/PageHeader';
+import Modal from '../components/Modal';
+import { useAuth } from '../store/auth';
+import { formatRp, formatDate } from '../lib/format';
+
+// Kategori cepat yang umum di toko Indonesia
+const QUICK_CATEGORIES = {
+  IN: ['Modal Awal', 'Setoran Owner', 'Pinjaman Masuk', 'Lain-lain'],
+  OUT: ['Listrik', 'Air', 'Internet', 'Beli Plastik', 'Beli Supplies', 'Ongkir', 'Setoran Owner', 'Gaji', 'Lain-lain'],
+};
+
+function todayIso() { return new Date().toISOString().slice(0, 10); }
+function weekAgoIso() {
+  const d = new Date(); d.setDate(d.getDate() - 7); return d.toISOString().slice(0, 10);
+}
+
+export default function CashFlow() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+
+  const [list, setList] = useState([]);
+  const [from, setFrom] = useState(weekAgoIso());
+  const [to, setTo] = useState(todayIso());
+  const [filterType, setFilterType] = useState('');
+  const [q, setQ] = useState('');
+
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ type: 'OUT', category: '', amount: '', note: '' });
+  const [saving, setSaving] = useState(false);
+
+  const load = () => {
+    api.get('/cashflow', {
+      params: {
+        from: from ? new Date(from).toISOString() : undefined,
+        to:   to   ? new Date(to + 'T23:59:59').toISOString() : undefined,
+        type: filterType || undefined,
+        q: q || undefined,
+        limit: 500,
+      },
+    }).then((r) => setList(r.data));
+  };
+
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [from, to, filterType, q]);
+
+  const { totalIn, totalOut, net } = useMemo(() => {
+    let ti = 0, to_ = 0;
+    for (const e of list) {
+      if (e.type === 'IN') ti += e.amount;
+      else to_ += e.amount;
+    }
+    return { totalIn: ti, totalOut: to_, net: ti - to_ };
+  }, [list]);
+
+  const openCreate = (type = 'OUT') => {
+    setForm({ type, category: '', amount: '', note: '' });
+    setOpen(true);
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!form.category.trim()) return toast.error('Kategori wajib diisi');
+    const amt = Number(form.amount);
+    if (!(amt > 0)) return toast.error('Nominal harus lebih dari 0');
+
+    setSaving(true);
+    try {
+      await api.post('/cashflow', {
+        type: form.type,
+        category: form.category.trim(),
+        amount: amt,
+        note: form.note.trim() || null,
+      });
+      toast.success('Tersimpan');
+      setOpen(false);
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Gagal');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (entry) => {
+    if (!confirm(`Hapus kas ${entry.category} Rp${entry.amount.toLocaleString('id-ID')}?`)) return;
+    try {
+      await api.delete(`/cashflow/${entry.id}`);
+      toast.success('Dihapus');
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Gagal hapus');
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Kas Operasional"
+        subtitle="Catat pemasukan & pengeluaran di luar penjualan"
+        actions={
+          <div className="flex gap-2">
+            <button onClick={() => openCreate('IN')} className="btn-secondary text-emerald-700 border-emerald-300 hover:bg-emerald-50">
+              <ArrowDownCircle size={16} /> Kas Masuk
+            </button>
+            <button onClick={() => openCreate('OUT')} className="btn-primary">
+              <ArrowUpCircle size={16} /> Kas Keluar
+            </button>
+          </div>
+        }
+      />
+
+      <div className="p-8 space-y-6">
+
+        {/* Summary cards */}
+        <div className="grid md:grid-cols-3 gap-4">
+          <div className="card p-5">
+            <div className="flex items-center gap-2 text-emerald-600 mb-1">
+              <TrendingUp size={18} /> <span className="text-sm font-medium">Kas Masuk</span>
+            </div>
+            <div className="text-2xl font-bold text-slate-800">{formatRp(totalIn)}</div>
+          </div>
+          <div className="card p-5">
+            <div className="flex items-center gap-2 text-red-600 mb-1">
+              <TrendingDown size={18} /> <span className="text-sm font-medium">Kas Keluar</span>
+            </div>
+            <div className="text-2xl font-bold text-slate-800">{formatRp(totalOut)}</div>
+          </div>
+          <div className={`card p-5 ${net >= 0 ? 'bg-emerald-50' : 'bg-red-50'}`}>
+            <div className="flex items-center gap-2 text-slate-700 mb-1">
+              <Wallet size={18} /> <span className="text-sm font-medium">Saldo Bersih</span>
+            </div>
+            <div className={`text-2xl font-bold ${net >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+              {formatRp(net)}
+            </div>
+          </div>
+        </div>
+
+        {/* Filter */}
+        <div className="card p-4 flex gap-3 items-end flex-wrap">
+          <div>
+            <label className="label text-xs">Dari</label>
+            <input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </div>
+          <div>
+            <label className="label text-xs">Sampai</label>
+            <input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} />
+          </div>
+          <div>
+            <label className="label text-xs">Tipe</label>
+            <select className="input" value={filterType} onChange={(e) => setFilterType(e.target.value)}>
+              <option value="">Semua</option>
+              <option value="IN">Kas Masuk</option>
+              <option value="OUT">Kas Keluar</option>
+            </select>
+          </div>
+          <div className="flex-1 min-w-[200px]">
+            <label className="label text-xs">Cari kategori / catatan</label>
+            <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="listrik, plastik, dll" />
+          </div>
+          <button onClick={() => { setFrom(weekAgoIso()); setTo(todayIso()); setFilterType(''); setQ(''); }}
+            className="btn-secondary">Reset</button>
+        </div>
+
+        {/* Table */}
+        <div className="card overflow-hidden">
+          <table className="w-full">
+            <thead>
+              <tr>
+                <th className="table-th">Waktu</th>
+                <th className="table-th">Tipe</th>
+                <th className="table-th">Kategori</th>
+                <th className="table-th text-right">Nominal</th>
+                <th className="table-th">Catatan</th>
+                <th className="table-th">User</th>
+                {isAdmin && <th className="table-th text-right">Aksi</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {list.length === 0 && (
+                <tr><td colSpan={isAdmin ? 7 : 6} className="text-center py-8 text-slate-400">
+                  <Wallet size={32} className="mx-auto mb-2 opacity-50" />
+                  Belum ada entri kas di rentang ini
+                </td></tr>
+              )}
+              {list.map((e) => (
+                <tr key={e.id} className="hover:bg-slate-50">
+                  <td className="table-td text-xs text-slate-500">{formatDate(e.createdAt)}</td>
+                  <td className="table-td">
+                    <span className={`badge ${e.type === 'IN'
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-red-100 text-red-700'}`}>
+                      {e.type === 'IN' ? 'MASUK' : 'KELUAR'}
+                    </span>
+                  </td>
+                  <td className="table-td font-medium">{e.category}</td>
+                  <td className={`table-td text-right font-semibold ${e.type === 'IN' ? 'text-emerald-700' : 'text-red-700'}`}>
+                    {e.type === 'IN' ? '+' : '-'}{formatRp(e.amount)}
+                  </td>
+                  <td className="table-td text-sm text-slate-600">{e.note || '-'}</td>
+                  <td className="table-td text-xs text-slate-500">{e.user?.name}</td>
+                  {isAdmin && (
+                    <td className="table-td text-right">
+                      <button onClick={() => remove(e)} className="p-2 hover:bg-red-50 text-red-600 rounded"
+                        title="Hapus (hanya entri hari ini)">
+                        <Trash2 size={16} />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Modal input */}
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={form.type === 'IN' ? 'Input Kas Masuk' : 'Input Kas Keluar'}
+        footer={
+          <>
+            <button onClick={() => setOpen(false)} className="btn-secondary">Batal</button>
+            <button onClick={submit} disabled={saving}
+              className={form.type === 'IN' ? 'btn-primary bg-emerald-600 hover:bg-emerald-700' : 'btn-primary'}>
+              {saving ? 'Menyimpan...' : 'Simpan'}
+            </button>
+          </>
+        }
+      >
+        <form onSubmit={submit} className="space-y-4">
+          <div>
+            <label className="label">Tipe</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button"
+                onClick={() => setForm({ ...form, type: 'IN', category: '' })}
+                className={`py-3 px-4 rounded-lg border font-medium flex items-center justify-center gap-2 transition ${
+                  form.type === 'IN' ? 'bg-emerald-100 border-emerald-400 text-emerald-800' : 'bg-white border-slate-200'
+                }`}>
+                <ArrowDownCircle size={18} /> Kas Masuk
+              </button>
+              <button type="button"
+                onClick={() => setForm({ ...form, type: 'OUT', category: '' })}
+                className={`py-3 px-4 rounded-lg border font-medium flex items-center justify-center gap-2 transition ${
+                  form.type === 'OUT' ? 'bg-red-100 border-red-400 text-red-800' : 'bg-white border-slate-200'
+                }`}>
+                <ArrowUpCircle size={18} /> Kas Keluar
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="label">Kategori</label>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {QUICK_CATEGORIES[form.type].map((c) => (
+                <button key={c} type="button" onClick={() => setForm({ ...form, category: c })}
+                  className={`text-xs px-3 py-1 rounded-full border ${
+                    form.category === c ? 'bg-brand-700 text-white border-brand-700' : 'bg-white text-slate-600 border-slate-300 hover:border-slate-400'
+                  }`}>
+                  {c}
+                </button>
+              ))}
+            </div>
+            <input className="input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}
+              placeholder="Pilih atau ketik sendiri" required />
+          </div>
+
+          <div>
+            <label className="label">Nominal (Rp)</label>
+            <input type="number" className="input text-right text-lg font-semibold"
+              value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })}
+              placeholder="0" required min="1" />
+          </div>
+
+          <div>
+            <label className="label">Catatan (opsional)</label>
+            <textarea rows={2} className="input" value={form.note}
+              onChange={(e) => setForm({ ...form, note: e.target.value })}
+              placeholder="Misal: beli di Indomaret, kembalian diminta" />
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
