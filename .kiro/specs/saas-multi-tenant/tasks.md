@@ -4,30 +4,35 @@ Urutan task disusun agar setiap checkpoint dapat di-build dan dijalankan. Checkl
 
 ## 1. Persiapan Infrastruktur DB
 
-- [ ] 1.1 Tambah docker service PostgreSQL di `docker-compose.yml` untuk dev lokal (port 5432, volume persisten, healthcheck).
+- [x] 1.1 Tambah docker service PostgreSQL di `docker-compose.yml` untuk dev lokal (port 5432, volume persisten, healthcheck).
   - _Req: US-7_
-- [ ] 1.2 Update `backend/.env.example` dengan `DATABASE_URL` Postgres, `TRIAL_DAYS=14`, `RESERVED_SLUGS` (comma separated), `APP_BASE_DOMAIN`.
+- [x] 1.2 Update `backend/.env.example` dengan `DATABASE_URL` Postgres, `TRIAL_DAYS=14`, `RESERVED_SLUGS` (comma separated), `APP_BASE_DOMAIN`.
   - _Req: US-7, US-1_
-- [ ] 1.3 Ubah `provider` di `backend/prisma/schema.prisma` dari `sqlite` → `postgresql`. Commit terpisah agar mudah rollback.
+- [x] 1.3 Ubah `provider` di `backend/prisma/schema.prisma` dari `sqlite` → `postgresql`. Commit terpisah agar mudah rollback.
   - _Req: US-7_
 
 ## 2. Skema Multi-Tenant
 
-- [ ] 2.1 Tambah model `Tenant` di `schema.prisma` sesuai design (id, slug unique, name, plan, status, trialEndsAt, ownerUserId, contactEmail, contactPhone, timestamps, index status).
+- [x] 2.1 Tambah model `Tenant` di `schema.prisma` sesuai design (id, slug unique, name, plan, status, trialEndsAt, ownerUserId, contactEmail, contactPhone, timestamps, index status).
   - _Req: US-1, US-5_
-- [ ] 2.2 Tambah kolom `tenantId Int` + relasi `tenant Tenant` + `@@index([tenantId])` pada model: `User`, `Category`, `Product`, `StockMovement`, `Supplier`, `PurchaseOrder`, `PurchaseOrderItem`, `Transaction`, `TransactionItem`, `ActivityLog`.
+- [x] 2.2 Tambah kolom `tenantId Int` + relasi `tenant Tenant` + `@@index([tenantId])` pada model: `User`, `Category`, `Product`, `StockMovement`, `Supplier`, `PurchaseOrder`, `PurchaseOrderItem`, `Transaction`, `TransactionItem`, `ActivityLog`.
   - _Req: US-2, US-6, US-9_
-- [ ] 2.3 Ganti unique constraint jadi composite:
+- [x] 2.3 Ganti unique constraint jadi composite:
   - `User`: hapus `username @unique`, tambah `@@unique([tenantId, username])`.
   - `Product`: hapus `sku @unique` dan `barcode @unique`, tambah `@@unique([tenantId, sku])` dan `@@unique([tenantId, barcode])`.
   - `Category`: hapus `name @unique`, tambah `@@unique([tenantId, name])`.
   - `PurchaseOrder`: hapus `code @unique`, tambah `@@unique([tenantId, code])`.
   - `Transaction`: hapus `code @unique`, tambah `@@unique([tenantId, code])`.
   - _Req: US-6_
-- [ ] 2.4 Tambah composite index pada tabel berat: `Transaction([tenantId, createdAt])`, `StockMovement([tenantId, createdAt])`, `ActivityLog([tenantId, createdAt])`.
+- [x] 2.4 Tambah composite index pada tabel berat: `Transaction([tenantId, createdAt])`, `StockMovement([tenantId, createdAt])`, `ActivityLog([tenantId, createdAt])`.
   - _Req: Non-Fungsional Performa_
-- [ ] 2.5 Hapus folder `backend/prisma/migrations` (dev only) dan jalankan `npx prisma migrate dev --name multi_tenant_init`. Verifikasi DB ter-generate.
+- [x] 2.5 Hapus folder `backend/prisma/migrations` (dev only) dan jalankan `npx prisma migrate dev --name multi_tenant_init`. Verifikasi DB ter-generate.
   - _Req: US-7_
+  - Catatan: Docker/PostgreSQL belum tersedia di mesin dev saat eksekusi. Sebagai gantinya:
+    - File migrasi SQLite lama sudah dihapus.
+    - File migrasi baru `20260509000000_multi_tenant_init/migration.sql` dibangkitkan via `prisma migrate diff --from-empty` dan dicommit. `migration_lock.toml` diset `provider = "postgresql"`.
+    - `npx prisma generate` sudah dijalankan, Prisma Client sudah sesuai skema multi-tenant.
+    - Saat PostgreSQL tersedia (`docker compose up -d postgres` atau Postgres lokal), jalankan `npx prisma migrate deploy` di `backend/` untuk menerapkan migrasi.
 
 ## 3. Tenant Context & Prisma Extension
 
