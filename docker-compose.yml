@@ -37,6 +37,10 @@ services:
       - TRIAL_DAYS=${TRIAL_DAYS:-14}
       - RESERVED_SLUGS=${RESERVED_SLUGS:-admin,api,www,app,public,signup,login,help,status,kiro,platform,support,billing,mail,auth,docs}
       - APP_BASE_DOMAIN=${APP_BASE_DOMAIN:-localhost}
+      - PAYMENT_PROVIDER=${PAYMENT_PROVIDER:-xendit}
+      - XENDIT_SECRET_KEY=${XENDIT_SECRET_KEY:-}
+      - XENDIT_WEBHOOK_TOKEN=${XENDIT_WEBHOOK_TOKEN:-}
+      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-http://localhost:8080}
     expose:
       - "4000"
 

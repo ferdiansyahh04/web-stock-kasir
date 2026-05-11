@@ -20,6 +20,7 @@ import reportRoutes from './routes/report.routes.js';
 import activityRoutes from './routes/activity.routes.js';
 import cashflowRoutes from './routes/cashflow.routes.js';
 import customerRoutes from './routes/customer.routes.js';
+import billingRoutes from './routes/billing.routes.js';
 import { errorHandler } from './middleware/error.js';
 import { authenticate, enforceTenantStatus } from './middleware/auth.js';
 
@@ -73,6 +74,14 @@ app.use('/api/auth', authRoutes);
 // Platform admin — endpoint super-admin operator SaaS.
 // JWT dan middleware-nya terpisah total dari tenant.
 app.use('/api/platform', platformRoutes);
+
+// Billing — dipasang SETELAH authenticate tapi SEBELUM enforceTenantStatus.
+// Alasan: user dengan trial/subscription expired justru harus tetap bisa
+// akses halaman billing untuk upgrade. Kalau di-guard di sini, mereka stuck.
+const billingMount = express.Router();
+billingMount.use(authenticate);
+billingMount.use('/', billingRoutes);
+app.use('/api/billing', billingMount);
 
 // Semua endpoint berikut butuh auth + cek status tenant untuk operasi write.
 const guarded = express.Router();

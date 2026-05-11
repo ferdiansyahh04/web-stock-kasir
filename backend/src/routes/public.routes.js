@@ -7,6 +7,9 @@ import { rawPrisma } from '../lib/prisma.js';
 import { asyncHandler } from '../middleware/error.js';
 import { normalizeSlug, isValidSlug, isReservedSlug } from '../lib/slug.js';
 import { logActivity } from '../lib/logger.js';
+import { getPaymentProvider } from '../lib/payments/index.js';
+import { activateSubscriptionFromInvoice } from '../lib/billing.js';
+import { invalidateTenant } from '../lib/tenantCache.js';
 
 const router = Router();
 
@@ -201,6 +204,66 @@ router.post('/signup', signupLimiter, asyncHandler(async (req, res) => {
       trialEndsAt: tenant.trialEndsAt,
     },
   });
+}));
+
+// =====================================================================
+// Billing webhook (publik, signature-verified).
+// Mount: POST /api/public/billing/webhook/:provider
+// Xendit akan POST ke sini dengan header x-callback-token.
+// =====================================================================
+router.post('/billing/webhook/:provider', asyncHandler(async (req, res) => {
+  const provider = getPaymentProvider(req.params.provider);
+
+  if (!provider.verifyWebhookSignature(req)) {
+    console.warn('[webhook] signature invalid', { provider: provider.name, ip: req.ip });
+    return res.status(401).json({ message: 'Signature tidak valid' });
+  }
+
+  const parsed = provider.parseWebhook(req.body);
+  if (!parsed.orderId && !parsed.externalRef) {
+    return res.status(400).json({ message: 'Payload tidak dikenali' });
+  }
+
+  // Cari invoice berdasarkan orderId (primary) atau externalRef (fallback).
+  const invoice = await rawPrisma.invoice.findFirst({
+    where: parsed.orderId
+      ? { orderId: parsed.orderId }
+      : { provider: provider.name, externalRef: parsed.externalRef },
+  });
+
+  if (!invoice) {
+    console.warn('[webhook] invoice tidak ditemukan', parsed);
+    // Balas 200 supaya Xendit tidak retry terus untuk invoice yang memang
+    // tidak ada di sistem kita (misal test kirim manual dari dashboard).
+    return res.status(200).json({ message: 'Invoice tidak ditemukan, diabaikan' });
+  }
+
+  // Sanity check jumlah kalau provider kasih.
+  if (parsed.amount && parsed.amount !== invoice.amount) {
+    console.warn('[webhook] jumlah berbeda', { invoice: invoice.amount, gotten: parsed.amount });
+  }
+
+  if (parsed.status === 'PAID') {
+    await activateSubscriptionFromInvoice({
+      invoice,
+      paymentType: parsed.paymentType,
+      paidAt: parsed.paidAt || new Date(),
+      raw: parsed.raw,
+    });
+    invalidateTenant(invoice.tenantId);
+  } else if (parsed.status === 'EXPIRED' || parsed.status === 'FAILED') {
+    await rawPrisma.invoice.update({
+      where: { id: invoice.id },
+      data: {
+        status: parsed.status,
+        paymentType: parsed.paymentType || invoice.paymentType,
+        rawResponse: parsed.raw,
+      },
+    });
+  }
+  // status PENDING → biar saja, nothing to do.
+
+  res.json({ received: true });
 }));
 
 export default router;

@@ -5,7 +5,7 @@ import { useAuth } from '../store/auth';
 import {
   LayoutDashboard, ShoppingCart, Package, Layers, Boxes, Truck, FileText,
   Users as UsersIcon, Activity, BarChart3, LogOut, KeyRound, Tag, AlertTriangle, Sparkles,
-  Settings as SettingsIcon, Wallet, UserCircle
+  Settings as SettingsIcon, Wallet, UserCircle, CreditCard
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -23,6 +23,7 @@ const menu = [
   { to: '/reports', label: 'Laporan', icon: BarChart3, roles: ['admin'] },
   { to: '/users', label: 'Karyawan', icon: UsersIcon, roles: ['admin'] },
   { to: '/activities', label: 'Aktivitas', icon: Activity, roles: ['admin'] },
+  { to: '/billing', label: 'Langganan', icon: CreditCard, roles: ['admin'] },
   { to: '/settings', label: 'Pengaturan', icon: SettingsIcon, roles: ['admin'] },
 ];
 

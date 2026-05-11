@@ -18,6 +18,7 @@ import Reports from './pages/Reports.jsx';
 import CashFlow from './pages/CashFlow.jsx';
 import Customers from './pages/Customers.jsx';
 import Settings from './pages/Settings.jsx';
+import Billing from './pages/Billing.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 
 export default function App() {
@@ -76,6 +77,9 @@ export default function App() {
         } />
         <Route path="/settings" element={
           <ProtectedRoute roles={['admin']}><Settings /></ProtectedRoute>
+        } />
+        <Route path="/billing" element={
+          <ProtectedRoute roles={['admin']}><Billing /></ProtectedRoute>
         } />
       </Route>
 

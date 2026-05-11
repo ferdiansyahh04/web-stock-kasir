@@ -24,6 +24,12 @@ POSTGRES_DB=posiva
 TRIAL_DAYS=14
 RESERVED_SLUGS=admin,api,www,app,public,signup,login,help,status,kiro,platform,support,billing,mail,auth,docs
 APP_BASE_DOMAIN=posiva.my.id
+
+# --- Billing / Payment Gateway ---
+PAYMENT_PROVIDER=xendit
+XENDIT_SECRET_KEY=
+XENDIT_WEBHOOK_TOKEN=
+PUBLIC_APP_URL=https://posiva.my.id
 EOF
 
 chmod 600 /opt/posiva/.env

@@ -85,6 +85,8 @@ model Tenant {
   activityLogs       ActivityLog[]
   cashFlows          CashFlow[]
   customers          Customer[]
+  subscription       Subscription?
+  invoices           Invoice[]
 
   @@index([status])
 }
@@ -364,4 +366,78 @@ model Customer {
   @@unique([tenantId, phone])
   @@index([tenantId])
   @@index([tenantId, name])
+}
+
+// =========================
+// Billing: Plan / Subscription / Invoice
+// =========================
+// Alur (provider-agnostic, sekarang Xendit; Midtrans nyusul):
+//   1. Admin tenant klik Upgrade → POST /api/billing/checkout
+//   2. Backend bikin Invoice (status=PENDING) + request invoice ke provider
+//   3. Redirect user ke checkoutUrl (hosted payment page)
+//   4. Provider webhook → /api/billing/webhook/:provider (signature-verified)
+//   5. Webhook → Invoice PAID + activate Subscription + bump Tenant.plan
+
+model Plan {
+  code          String   @id // PRO_MONTHLY | PRO_YEARLY
+  name          String
+  price         Int      // dalam rupiah (integer)
+  durationDays  Int
+  description   String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  subscriptions Subscription[]
+  invoices      Invoice[]
+}
+
+model Subscription {
+  id         Int       @id @default(autoincrement())
+  tenantId   Int       @unique
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+  planCode   String
+  plan       Plan      @relation(fields: [planCode], references: [code])
+  startsAt   DateTime
+  endsAt     DateTime
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([tenantId])
+  @@index([endsAt])
+}
+
+model Invoice {
+  id                  Int       @id @default(autoincrement())
+  tenantId            Int
+  tenant              Tenant    @relation(fields: [tenantId], references: [id])
+  planCode            String
+  plan                Plan      @relation(fields: [planCode], references: [code])
+  amount              Int       // rupiah integer
+  status              String    // PENDING | PAID | FAILED | EXPIRED | CANCELLED
+  orderId             String    @unique // format: POSIVA-{tenantId}-{ts}-{rand}
+
+  // --- Provider-agnostic fields (dipakai Xendit sekarang, Midtrans nyusul) ---
+  provider            String?   // xendit | midtrans
+  externalRef         String?   // id invoice di sisi provider (xendit invoice.id)
+  checkoutUrl         String?   // hosted payment URL (generic)
+
+  // --- Legacy Midtrans fields (dibiarkan supaya schema backward-compatible) ---
+  snapToken           String?
+  snapRedirectUrl     String?
+
+  paymentType         String?   // credit_card | bank_transfer | qris | gopay | shopeepay | dll
+  rawResponse         Json?     // raw payload dari webhook terakhir
+  paidAt              DateTime?
+  expiresAt           DateTime?
+  createdByUserId     Int?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([status])
+  @@index([createdAt])
+  @@index([provider, externalRef])
 }

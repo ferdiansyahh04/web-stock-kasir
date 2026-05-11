@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { AlertTriangle, LogOut } from 'lucide-react';
+import { AlertTriangle, LogOut, CreditCard } from 'lucide-react';
 import { useAuth } from '../store/auth';
 
 export default function Suspended() {
-  const { tenant, logout } = useAuth();
+  const { tenant, user, logout } = useAuth();
+  const canUpgrade = user?.role === 'admin';
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
@@ -14,13 +15,21 @@ export default function Suspended() {
         <h1 className="text-xl font-bold text-slate-800">Akses Toko Dibekukan</h1>
         <p className="text-slate-600 text-sm leading-relaxed">
           {tenant?.status === 'TRIAL'
-            ? 'Masa trial toko Anda sudah berakhir. Silakan perpanjang langganan untuk melanjutkan.'
-            : 'Akses toko Anda sedang dibekukan. Hubungi admin platform untuk mengaktifkan kembali.'}
+            ? 'Masa trial toko Anda sudah berakhir. Upgrade ke PRO untuk melanjutkan memakai semua fitur.'
+            : 'Akses toko Anda sedang dibekukan. Upgrade langganan atau hubungi admin platform untuk mengaktifkan kembali.'}
         </p>
         {tenant && (
           <div className="text-xs text-slate-500 bg-slate-100 rounded-lg p-3">
             Toko: <span className="font-semibold">{tenant.name}</span> ({tenant.slug})
           </div>
+        )}
+        {canUpgrade && (
+          <Link
+            to="/billing"
+            className="btn-primary w-full"
+          >
+            <CreditCard size={16} /> Upgrade ke PRO
+          </Link>
         )}
         <div className="text-sm text-slate-500">
           Kontak: <a href="mailto:support@posiva.my.id" className="text-brand-700 hover:underline">support@posiva.my.id</a>
