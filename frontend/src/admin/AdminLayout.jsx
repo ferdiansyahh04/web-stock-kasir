@@ -23,7 +23,7 @@ export default function AdminLayout() {
     <div className="min-h-screen flex bg-slate-100">
       <aside className="w-60 bg-slate-900 text-slate-100 flex flex-col">
         <div className="px-5 py-5 border-b border-slate-800 flex items-center gap-3">
-          <Logo size={40} />
+          <Logo size={56} />
           <div className="flex-1 min-w-0">
             <div className="font-bold tracking-tight truncate">Posiva Platform</div>
             <div className="text-xs text-slate-400">Super-admin</div>

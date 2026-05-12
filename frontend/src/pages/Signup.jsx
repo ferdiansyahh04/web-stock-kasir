@@ -112,7 +112,7 @@ export default function Signup() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-700 to-slate-900 p-4">
       <div className="w-full max-w-lg">
         <div className="text-center mb-6">
-          <Logo size={96} className="mb-3" />
+          <Logo size={128} className="mb-3" />
           <h1 className="text-2xl font-bold text-white">Daftar Toko Baru</h1>
           <p className="text-white/70 text-sm mt-1">Gratis 14 hari, tanpa kartu kredit</p>
         </div>

@@ -35,7 +35,7 @@ export default function AdminLogin() {
     <div className="min-h-screen flex items-center justify-center bg-slate-900 p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-6">
-          <Logo size={96} className="mb-3" />
+          <Logo size={128} className="mb-3" />
           <h1 className="text-2xl font-bold text-white">Posiva Platform</h1>
           <p className="text-slate-400 text-sm mt-1">Super-admin console</p>
         </div>

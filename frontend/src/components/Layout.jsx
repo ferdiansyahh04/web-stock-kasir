@@ -128,7 +128,7 @@ export default function Layout() {
     <div className="min-h-screen flex">
       <aside className="w-64 bg-slate-900 text-slate-100 flex flex-col">
         <div className="px-5 py-5 border-b border-slate-800 flex items-center gap-3">
-          <Logo size={40} />
+          <Logo size={56} />
           <Link to="/" className="block flex-1 min-w-0">
             <div className="text-sm font-bold tracking-tight truncate">
               {tenant?.name || 'Posiva Kasir'}
