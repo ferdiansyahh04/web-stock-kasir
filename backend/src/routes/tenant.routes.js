@@ -25,7 +25,7 @@ router.get('/', asyncHandler(async (req, res) => {
   if (!tenant) return res.status(404).json({ message: 'Tenant tidak ditemukan' });
 
   // Hitung usage sekarang supaya frontend bisa tampilkan "50/100 produk"
-  const [productCount, userCount, monthlyTrxCount] = await Promise.all([
+  const [productCount, userCount, monthlyTrxCount, subscription] = await Promise.all([
     rawPrisma.product.count({ where: { tenantId: req.tenantId, isActive: true } }),
     rawPrisma.user.count({ where: { tenantId: req.tenantId, isActive: true } }),
     (() => {
@@ -34,6 +34,10 @@ router.get('/', asyncHandler(async (req, res) => {
         where: { tenantId: req.tenantId, createdAt: { gte: m } },
       });
     })(),
+    rawPrisma.subscription.findUnique({
+      where: { tenantId: req.tenantId },
+      select: { planCode: true, startsAt: true, endsAt: true, isActive: true },
+    }),
   ]);
 
   const limits = getPlanLimits(tenant.plan);
@@ -45,6 +49,7 @@ router.get('/', asyncHandler(async (req, res) => {
       users: userCount,
       monthlyTransactions: monthlyTrxCount,
     },
+    subscription,
   });
 }));
 

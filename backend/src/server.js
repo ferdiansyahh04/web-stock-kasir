@@ -23,6 +23,7 @@ import customerRoutes from './routes/customer.routes.js';
 import billingRoutes from './routes/billing.routes.js';
 import { errorHandler } from './middleware/error.js';
 import { authenticate, enforceTenantStatus } from './middleware/auth.js';
+import { runSubscriptionJob } from './lib/billingCron.js';
 
 const app = express();
 
@@ -109,4 +110,16 @@ app.use(errorHandler);
 const port = parseInt(process.env.PORT || '4000', 10);
 app.listen(port, () => {
   console.log(`Backend siap di http://localhost:${port}`);
+
+  // Jadwalkan subscription job: sekali saat startup + tiap SUBSCRIPTION_JOB_INTERVAL_MS.
+  // Default 1 jam. Set ke 0 untuk menonaktifkan (misal di test runner).
+  const intervalMs = parseInt(process.env.SUBSCRIPTION_JOB_INTERVAL_MS || String(60 * 60 * 1000), 10);
+  if (intervalMs > 0) {
+    // Delay 5 detik supaya DB siap lebih dulu.
+    setTimeout(() => runSubscriptionJob().catch(() => {}), 5000);
+    setInterval(() => runSubscriptionJob().catch(() => {}), intervalMs);
+    console.log(`[billing-cron] scheduler aktif (interval ${Math.round(intervalMs / 60000)} menit)`);
+  } else {
+    console.log('[billing-cron] scheduler dimatikan via env SUBSCRIPTION_JOB_INTERVAL_MS=0');
+  }
 });

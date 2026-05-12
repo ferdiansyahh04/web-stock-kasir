@@ -11,6 +11,7 @@ import { rawPrisma } from '../lib/prisma.js';
 import { asyncHandler } from '../middleware/error.js';
 import { platformAuthenticate, ensureActivePlatformAdmin } from '../middleware/platformAuth.js';
 import { invalidateTenant } from '../lib/tenantCache.js';
+import { runSubscriptionJob } from '../lib/billingCron.js';
 
 const router = Router();
 
@@ -311,7 +312,7 @@ router.post('/tenants/:id/plan', asyncHandler(async (req, res) => {
   res.json(tenant);
 }));
 
-// ---------- AUDIT LOG ----------
+// ---- AUDIT LOG ----
 router.get('/actions', asyncHandler(async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page || '1', 10));
   const pageSize = Math.min(100, Math.max(10, parseInt(req.query.pageSize || '50', 10)));
@@ -339,6 +340,14 @@ router.get('/actions', asyncHandler(async (req, res) => {
     rows: rows.map((r) => ({ ...r, tenant: r.tenantId ? tenantMap[r.tenantId] || null : null })),
     total, page, pageSize,
   });
+}));
+
+// ---- CRON / MAINTENANCE ----
+// Trigger subscription job manual (untuk testing atau force-sync setelah intervensi manual).
+router.post('/cron/run-subscription-job', asyncHandler(async (req, res) => {
+  const summary = await runSubscriptionJob();
+  await logAction(req, { action: 'run_subscription_job', metadata: summary });
+  res.json({ message: 'Subscription job dijalankan', summary });
 }));
 
 export default router;

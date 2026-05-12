@@ -34,13 +34,36 @@ function getTrialBanner(tenant) {
       tone: 'red',
       icon: AlertTriangle,
       text: 'Akses toko dibekukan. Operasi tulis (simpan/edit) diblokir.',
+      cta: { to: '/billing', label: 'Upgrade' },
     };
   }
+
+  // Subscription aktif & mendekati kadaluarsa → ingatkan renewal
+  const sub = tenant.subscription;
+  if (sub?.isActive && sub.endsAt) {
+    const end = new Date(sub.endsAt);
+    const days = Math.ceil((end - new Date()) / 86400000);
+    if (days >= 0 && days <= 7) {
+      return {
+        tone: 'amber',
+        icon: Sparkles,
+        text: `Langganan PRO berakhir dalam ${days} hari. Perpanjang untuk mempertahankan semua fitur.`,
+        cta: { to: '/billing', label: 'Perpanjang' },
+      };
+    }
+  }
+
+  // Trial expiring
   if (tenant.status === 'TRIAL' && tenant.trialEndsAt) {
     const end = new Date(tenant.trialEndsAt);
     const ms = end - new Date();
     if (ms < 0) {
-      return { tone: 'red', icon: AlertTriangle, text: 'Masa trial sudah habis.' };
+      return {
+        tone: 'red',
+        icon: AlertTriangle,
+        text: 'Masa trial sudah habis. Upgrade ke PRO agar bisa lanjut transaksi.',
+        cta: { to: '/billing', label: 'Upgrade' },
+      };
     }
     const days = Math.ceil(ms / 86400000);
     if (days <= 3) {
@@ -48,9 +71,24 @@ function getTrialBanner(tenant) {
         tone: 'amber',
         icon: Sparkles,
         text: `Trial berakhir dalam ${days} hari. Upgrade agar fitur tetap aktif.`,
+        cta: { to: '/billing', label: 'Upgrade' },
       };
     }
   }
+
+  // Tenant baru di-downgrade dari PRO ke FREE karena subscription expired
+  if (tenant.plan === 'FREE' && tenant.status === 'ACTIVE') {
+    // Cek apakah ada subscription yang pernah aktif tapi sekarang expired
+    if (sub && !sub.isActive && sub.endsAt && new Date(sub.endsAt) < new Date()) {
+      return {
+        tone: 'amber',
+        icon: Sparkles,
+        text: 'Langganan PRO sudah berakhir. Sekarang di paket FREE dengan batasan. Perpanjang kapan saja.',
+        cta: { to: '/billing', label: 'Perpanjang' },
+      };
+    }
+  }
+
   return null;
 }
 
@@ -145,7 +183,20 @@ export default function Layout() {
         {banner && (
           <div className={clsx('px-4 py-2 text-sm flex items-center gap-2 border-b', bannerClass)}>
             <banner.icon size={16} />
-            <span>{banner.text}</span>
+            <span className="flex-1">{banner.text}</span>
+            {banner.cta && user?.role === 'admin' && (
+              <Link
+                to={banner.cta.to}
+                className={clsx(
+                  'px-3 py-1 rounded-md text-xs font-semibold transition',
+                  banner.tone === 'red'
+                    ? 'bg-red-600 text-white hover:bg-red-700'
+                    : 'bg-amber-600 text-white hover:bg-amber-700'
+                )}
+              >
+                {banner.cta.label}
+              </Link>
+            )}
           </div>
         )}
         <Outlet />

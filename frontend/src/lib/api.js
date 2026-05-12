@@ -1,4 +1,5 @@
 import axios from 'axios';
+import toast from 'react-hot-toast';
 import { useAuth } from '../store/auth';
 
 const api = axios.create({
@@ -12,11 +13,22 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Error code dari planGate middleware → pesan konsisten + arahkan ke billing.
+// Kita tandai error-nya dengan isPlanError supaya handler halaman bisa skip
+// double-toast kalau sudah handle di interceptor.
+const PLAN_CODES = new Set([
+  'plan_feature_blocked',
+  'plan_quota_exceeded',
+  'plan_role_blocked',
+  'plan_report_range_blocked',
+]);
+
 api.interceptors.response.use(
   (res) => res,
   (err) => {
     const status = err.response?.status;
     const code = err.response?.data?.code;
+    const message = err.response?.data?.message;
 
     if (status === 401) {
       useAuth.getState().logout();
@@ -27,6 +39,13 @@ api.interceptors.response.use(
       if (window.location.pathname !== '/suspended') {
         window.location.href = '/suspended';
       }
+    } else if (status === 403 && PLAN_CODES.has(code)) {
+      // Tag error supaya handler halaman tidak double-toast.
+      err.isPlanError = true;
+      toast.error(
+        `${message || 'Fitur terbatas pada plan kamu'}\nBuka menu Langganan untuk upgrade.`,
+        { duration: 5000, id: `plan-${code}` }
+      );
     }
     return Promise.reject(err);
   }

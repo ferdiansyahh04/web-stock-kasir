@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import { Package, ShoppingCart, AlertTriangle, DollarSign, TrendingUp, Users as UsersIcon } from 'lucide-react';
+import { Package, ShoppingCart, AlertTriangle, DollarSign, TrendingUp, Sparkles } from 'lucide-react';
 import api from '../lib/api';
 import { useAuth } from '../store/auth';
 import { formatRp } from '../lib/format';
 import PageHeader from '../components/PageHeader';
+import QuotaBar from '../components/QuotaBar';
 
 export default function Dashboard() {
   const user = useAuth((s) => s.user);
+  const tenant = useAuth((s) => s.tenant);
   const [summary, setSummary] = useState(null);
   const [daily, setDaily] = useState([]);
 
@@ -89,6 +91,42 @@ export default function Dashboard() {
             <Link to="/users" className="text-xs text-brand-700 mt-2 inline-block">Kelola karyawan →</Link>
           </div>
         </div>
+
+        <QuotaWidget tenant={tenant} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Widget kuota — hanya tampil kalau plan punya limit (FREE/TRIAL habis).
+ * PRO unlimited → widget hidden.
+ */
+function QuotaWidget({ tenant }) {
+  if (!tenant?.limits) return null;
+  const hasAnyLimit = tenant.limits.maxProducts != null
+    || tenant.limits.maxUsers != null
+    || tenant.limits.maxMonthlyTransactions != null;
+  if (!hasAnyLimit) return null;
+
+  return (
+    <div className="card p-6">
+      <div className="flex items-start justify-between gap-4 mb-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <Sparkles size={16} className="text-amber-500" />
+            <h2 className="font-semibold text-slate-800">Kuota Paket {tenant.plan}</h2>
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            Upgrade ke PRO untuk produk, user, dan transaksi tanpa batas.
+          </p>
+        </div>
+        <Link to="/billing" className="btn-primary text-xs whitespace-nowrap">Lihat Paket</Link>
+      </div>
+      <div className="grid md:grid-cols-3 gap-6">
+        <QuotaBar tenant={tenant} resource="product" label="Produk aktif" />
+        <QuotaBar tenant={tenant} resource="user" label="User aktif" />
+        <QuotaBar tenant={tenant} resource="transaction" label="Transaksi bulan ini" />
       </div>
     </div>
   );
