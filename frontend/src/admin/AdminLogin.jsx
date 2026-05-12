@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { LogIn, ShieldCheck } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import platformApi from '../lib/platformApi';
 import { usePlatformAuth } from '../store/platformAuth';
+import Logo from '../components/Logo';
 
 export default function AdminLogin() {
   const navigate = useNavigate();
@@ -34,9 +35,7 @@ export default function AdminLogin() {
     <div className="min-h-screen flex items-center justify-center bg-slate-900 p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-brand-700 mb-3">
-            <ShieldCheck size={32} className="text-white" />
-          </div>
+          <Logo size={96} className="mb-3" />
           <h1 className="text-2xl font-bold text-white">Posiva Platform</h1>
           <p className="text-slate-400 text-sm mt-1">Super-admin console</p>
         </div>

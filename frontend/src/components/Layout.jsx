@@ -8,6 +8,7 @@ import {
   Settings as SettingsIcon, Wallet, UserCircle, CreditCard
 } from 'lucide-react';
 import clsx from 'clsx';
+import Logo from './Logo';
 
 const menu = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin', 'kasir', 'gudang'] },
@@ -126,13 +127,16 @@ export default function Layout() {
   return (
     <div className="min-h-screen flex">
       <aside className="w-64 bg-slate-900 text-slate-100 flex flex-col">
-        <div className="px-5 py-5 border-b border-slate-800">
-          <Link to="/" className="block text-lg font-bold tracking-tight truncate">
-            {tenant?.name || 'Posiva Kasir'}
+        <div className="px-5 py-5 border-b border-slate-800 flex items-center gap-3">
+          <Logo size={40} />
+          <Link to="/" className="block flex-1 min-w-0">
+            <div className="text-sm font-bold tracking-tight truncate">
+              {tenant?.name || 'Posiva Kasir'}
+            </div>
+            <div className="text-xs text-slate-400 font-mono truncate">
+              {tenant?.slug ? `@${tenant.slug}` : 'Toko Management'}
+            </div>
           </Link>
-          <div className="text-xs text-slate-400 mt-0.5 font-mono">
-            {tenant?.slug ? `@${tenant.slug}` : 'Toko Management'}
-          </div>
         </div>
 
         <nav className="flex-1 overflow-y-auto py-3">

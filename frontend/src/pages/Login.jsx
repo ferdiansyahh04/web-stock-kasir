@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { LogIn, Store } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import api from '../lib/api';
 import { useAuth } from '../store/auth';
 import { getSlugFromLocation } from '../lib/tenant';
+import Logo from '../components/Logo';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -44,9 +45,7 @@ export default function Login() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-700 to-slate-900 p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/10 backdrop-blur mb-3">
-            <Store size={32} className="text-white" />
-          </div>
+          <Logo size={96} className="mb-3" />
           <h1 className="text-2xl font-bold text-white">Posiva Kasir</h1>
           <p className="text-white/70 text-sm mt-1">Masuk ke toko Anda</p>
         </div>
