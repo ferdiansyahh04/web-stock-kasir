@@ -9,11 +9,19 @@ import clsx from 'clsx';
  * Strategi: selalu tampilkan logo penuh dengan object-fit: contain supaya
  * proporsi tidak pecah. Background dark matching logo-nya.
  *
+ * Cache-busting: URL-nya ditambahkan query `?v=BUILD_VERSION` yang di-inject
+ * Vite saat build (via define). Setiap deploy menghasilkan nilai baru, jadi
+ * browser & CDN otomatis fetch versi baru tanpa perlu purge manual.
+ *
  * Props:
  *   size      : number (px) — ukuran sisi (default: 48)
  *   rounded   : boolean — kasih rounded corners (default: true)
  *   className : tambahan class tailwind
  */
+// Fallback timestamp saat dev (di production, Vite inject __BUILD_VERSION__).
+const BUILD_VERSION = typeof __BUILD_VERSION__ !== 'undefined' ? __BUILD_VERSION__ : 'dev';
+const LOGO_SRC = `/logo.png?v=${BUILD_VERSION}`;
+
 export default function Logo({ size = 48, rounded = true, className }) {
   return (
     <div
@@ -26,7 +34,7 @@ export default function Logo({ size = 48, rounded = true, className }) {
       aria-label="Posiva"
     >
       <img
-        src="/logo.png"
+        src={LOGO_SRC}
         alt=""
         aria-hidden="true"
         style={{
