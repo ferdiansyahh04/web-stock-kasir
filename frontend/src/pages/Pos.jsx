@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Plus, Minus, Trash2, ScanLine, ShoppingCart, Printer, Pause, Play, X, UserPlus, Award, UserX } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import { useCart } from '../store/cart';
 import { useAuth } from '../store/auth';
 import { formatRp } from '../lib/format';
@@ -61,7 +61,7 @@ export default function Pos() {
       setBarcode('');
       barcodeRef.current?.focus();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Barcode tidak ditemukan');
+      toastApiError(err, 'Barcode tidak ditemukan');
     }
   };
 
@@ -109,7 +109,7 @@ export default function Pos() {
       setQuickAddOpen(false);
       pickCustomer(data);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal tambah pelanggan');
+      toastApiError(err, 'Gagal tambah pelanggan');
     }
   };
 
@@ -165,7 +165,7 @@ export default function Pos() {
         printReceipt(tenant?.receiptPaper || '80mm');
       }, 500);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal transaksi');
+      toastApiError(err, 'Gagal transaksi');
     } finally {
       setPaying(false);
     }

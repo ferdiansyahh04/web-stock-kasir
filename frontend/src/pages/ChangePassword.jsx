@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import PageHeader from '../components/PageHeader';
 
 export default function ChangePassword() {
@@ -21,7 +21,7 @@ export default function ChangePassword() {
       toast.success('Password berhasil diubah');
       navigate('/dashboard');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal ubah password');
+      toastApiError(err, 'Gagal ubah password');
     } finally {
       setLoading(false);
     }

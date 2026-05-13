@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import { useAuth } from '../store/auth';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
@@ -32,12 +32,12 @@ export default function Suppliers() {
       toast.success('Tersimpan');
       setOpen(false);
       load();
-    } catch (err) { toast.error(err.response?.data?.message || 'Gagal'); }
+    } catch (err) { toastApiError(err, 'Gagal'); }
   };
   const remove = async (s) => {
     if (!confirm(`Hapus supplier ${s.name}?`)) return;
     try { await api.delete(`/suppliers/${s.id}`); toast.success('Dihapus'); load(); }
-    catch (err) { toast.error(err.response?.data?.message || 'Gagal'); }
+    catch (err) { toastApiError(err, 'Gagal'); }
   };
 
   return (

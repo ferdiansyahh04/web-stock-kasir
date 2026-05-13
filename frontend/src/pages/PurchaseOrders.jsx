@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
 import { formatDate, formatRp } from '../lib/format';
@@ -55,7 +55,7 @@ export default function PurchaseOrders() {
       setSupplierId(''); setNote('');
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal');
+      toastApiError(err, 'Gagal');
     }
   };
 
@@ -66,7 +66,7 @@ export default function PurchaseOrders() {
       toast.success('Stok diperbarui');
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal');
+      toastApiError(err, 'Gagal');
     }
   };
 

@@ -14,7 +14,7 @@ api.interceptors.request.use((config) => {
 });
 
 // Error code dari planGate middleware → pesan konsisten + arahkan ke billing.
-// Kita tandai error-nya dengan isPlanError supaya handler halaman bisa skip
+// Kita tandai error-nya dengan isPlanError supaya page handler bisa skip
 // double-toast kalau sudah handle di interceptor.
 const PLAN_CODES = new Set([
   'plan_feature_blocked',
@@ -40,7 +40,7 @@ api.interceptors.response.use(
         window.location.href = '/suspended';
       }
     } else if (status === 403 && PLAN_CODES.has(code)) {
-      // Tag error supaya handler halaman tidak double-toast.
+      // Tandai supaya toastApiError di page skip (hindari double toast).
       err.isPlanError = true;
       toast.error(
         `${message || 'Fitur terbatas pada plan kamu'}\nBuka menu Langganan untuk upgrade.`,
@@ -50,6 +50,9 @@ api.interceptors.response.use(
     return Promise.reject(err);
   }
 );
+
+// Re-export helper supaya kode lama `import api, { toastApiError } from '../lib/api'` tetap jalan.
+export { toastApiError } from './toastError.js';
 
 export default api;
 

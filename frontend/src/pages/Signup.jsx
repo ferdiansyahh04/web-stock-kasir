@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Rocket, Check, X } from 'lucide-react';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import { useAuth } from '../store/auth';
 import Logo from '../components/Logo';
 
@@ -88,7 +88,7 @@ export default function Signup() {
       toast.success(`Toko ${data.tenant.name} siap dipakai!`);
       navigate('/dashboard');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal daftar');
+      toastApiError(err, 'Gagal daftar');
     } finally {
       setLoading(false);
     }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Check, Clock, CreditCard, Sparkles, ExternalLink, ReceiptText } from 'lucide-react';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import { useAuth } from '../store/auth';
 import PageHeader from '../components/PageHeader';
 import { formatRp } from '../lib/format';
@@ -42,7 +42,7 @@ export default function Billing() {
       setSubscription(s.data.subscription);
       setInvoices(inv.data);
     } catch (e) {
-      toast.error(e.response?.data?.message || 'Gagal memuat data billing');
+      toastApiError(e, 'Gagal memuat data billing');
     } finally {
       setLoading(false);
     }
@@ -64,9 +64,11 @@ export default function Billing() {
     setParams(params, { replace: true });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Poll tenant tiap 5 detik kalau ada PENDING invoice (webhook update async)
+  // Poll tenant tiap 5 detik kalau ada PENDING invoice (webhook update async).
+  // Catatan: pakai ref supaya interval tidak di-tear-down & bikin ulang tiap
+  // invoices berubah (invoices sendiri di-update dari dalam polling ini).
+  const hasPending = invoices.some((i) => i.status === 'PENDING');
   useEffect(() => {
-    const hasPending = invoices.some((i) => i.status === 'PENDING');
     if (!hasPending) return;
     const t = setInterval(async () => {
       const [s, inv, tn] = await Promise.all([
@@ -79,22 +81,23 @@ export default function Billing() {
       if (tn?.data) setTenant(tn.data);
     }, 5000);
     return () => clearInterval(t);
-  }, [invoices, setTenant]);
+  }, [hasPending, setTenant]);
 
   const handleCheckout = async (plan) => {
+    if (checkingOut) return; // prevent spam click saat request in-flight
     setCheckingOut(plan.code);
     try {
       const { data } = await api.post('/billing/checkout', { planCode: plan.code });
       if (data.reused) {
-        toast('Membuka invoice yang masih aktif…');
+        toast('Membuka invoice yang masih aktif…', { id: 'billing-reuse' });
       }
       if (data.checkoutUrl) {
         window.location.href = data.checkoutUrl;
       } else {
-        toast.error('URL pembayaran tidak tersedia');
+        toast.error('URL pembayaran tidak tersedia', { id: 'billing-no-url' });
       }
     } catch (e) {
-      toast.error(e.response?.data?.message || 'Gagal memulai checkout');
+      toastApiError(e, 'Gagal memulai checkout');
     } finally {
       setCheckingOut(null);
     }
@@ -110,7 +113,7 @@ export default function Billing() {
       if (tn?.data) setTenant(tn.data);
       load();
     } catch (e) {
-      toast.error(e.response?.data?.message || 'Gagal simulasi');
+      toastApiError(e, 'Gagal simulasi');
     }
   };
 
@@ -190,13 +193,15 @@ export default function Billing() {
 
                     <button
                       onClick={() => handleCheckout(plan)}
-                      disabled={checkingOut === plan.code || isActive}
+                      disabled={checkingOut || isActive}
                       className="btn-primary w-full mt-5"
                     >
                       {isActive ? (
                         <>Sedang Aktif</>
                       ) : checkingOut === plan.code ? (
                         <>Menyiapkan pembayaran…</>
+                      ) : checkingOut ? (
+                        <>Menunggu…</>
                       ) : (
                         <><CreditCard size={16} /> Bayar Sekarang</>
                       )}

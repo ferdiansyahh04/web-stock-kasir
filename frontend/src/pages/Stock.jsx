@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, ArrowUp, ArrowDown, Wrench } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
 import { formatDate } from '../lib/format';
@@ -34,7 +34,7 @@ export default function Stock() {
       setForm({ productId: '', type: 'IN', quantity: 1, note: '' });
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal');
+      toastApiError(err, 'Gagal');
     }
   };
 

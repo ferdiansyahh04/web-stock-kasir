@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Plus, Search, Edit2, Trash2, UserPlus, Phone, Award, Receipt, User } from 'lucide-react';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import { useAuth } from '../store/auth';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
@@ -56,7 +56,7 @@ export default function Customers() {
       setOpen(false);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal simpan');
+      toastApiError(err, 'Gagal simpan');
     }
   };
 
@@ -67,7 +67,7 @@ export default function Customers() {
       toast.success('Pelanggan dinonaktifkan');
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal');
+      toastApiError(err, 'Gagal');
     }
   };
 

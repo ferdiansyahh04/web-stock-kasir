@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { LogIn } from 'lucide-react';
 import platformApi from '../lib/platformApi';
 import { usePlatformAuth } from '../store/platformAuth';
+import { toastApiError } from '../lib/toastError';
 import Logo from '../components/Logo';
 
 export default function AdminLogin() {
@@ -25,7 +26,7 @@ export default function AdminLogin() {
       toast.success(`Selamat datang, ${data.admin.name}`);
       navigate('/');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Login gagal');
+      toastApiError(err, 'Login gagal');
     } finally {
       setLoading(false);
     }

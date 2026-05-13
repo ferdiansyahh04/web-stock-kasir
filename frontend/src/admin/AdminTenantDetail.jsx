@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { ArrowLeft, Pause, Play, Clock, Package2, ArrowUpCircle } from 'lucide-react';
 import platformApi from '../lib/platformApi';
 import { formatRp, formatDate } from '../lib/format';
+import { toastApiError } from '../lib/toastError';
 
 const STATUS_BADGE = {
   TRIAL: 'bg-amber-100 text-amber-700',
@@ -33,7 +34,7 @@ export default function AdminTenantDetail() {
       toast.success(successMsg);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal');
+      toastApiError(err, 'Gagal');
     } finally {
       setWorking(false);
     }

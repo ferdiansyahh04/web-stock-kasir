@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { KeyRound, ArrowLeft } from 'lucide-react';
 import platformApi from '../lib/platformApi';
 import { usePlatformAuth } from '../store/platformAuth';
+import { toastApiError } from '../lib/toastError';
 
 export default function AdminChangePassword() {
   const navigate = useNavigate();
@@ -33,7 +34,7 @@ export default function AdminChangePassword() {
       toast.success('Password berhasil diubah. Login ulang diperlukan.');
       setTimeout(() => { logout(); navigate('/login'); }, 800);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal mengubah password');
+      toastApiError(err, 'Gagal mengubah password');
     } finally {
       setLoading(false);
     }

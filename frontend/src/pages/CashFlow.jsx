@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Plus, Trash2, ArrowDownCircle, ArrowUpCircle, Wallet, TrendingUp, TrendingDown } from 'lucide-react';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
 import { useAuth } from '../store/auth';
@@ -78,7 +78,7 @@ export default function CashFlow() {
       setOpen(false);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal');
+      toastApiError(err, 'Gagal');
     } finally {
       setSaving(false);
     }
@@ -91,7 +91,7 @@ export default function CashFlow() {
       toast.success('Dihapus');
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal hapus');
+      toastApiError(err, 'Gagal hapus');
     }
   };
 

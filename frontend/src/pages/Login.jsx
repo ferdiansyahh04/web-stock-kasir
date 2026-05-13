@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { LogIn } from 'lucide-react';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import { useAuth } from '../store/auth';
 import { getSlugFromLocation } from '../lib/tenant';
 import Logo from '../components/Logo';
@@ -35,7 +35,7 @@ export default function Login() {
       if (data.user.mustChangePwd) navigate('/change-password');
       else navigate('/dashboard');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal login');
+      toastApiError(err, 'Gagal login');
     } finally {
       setLoading(false);
     }

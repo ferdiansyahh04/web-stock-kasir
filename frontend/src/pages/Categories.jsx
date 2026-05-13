@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
 
@@ -26,7 +26,7 @@ export default function Categories() {
       setOpen(false);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal');
+      toastApiError(err, 'Gagal');
     }
   };
 
@@ -37,7 +37,7 @@ export default function Categories() {
       toast.success('Dihapus');
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal');
+      toastApiError(err, 'Gagal');
     }
   };
 

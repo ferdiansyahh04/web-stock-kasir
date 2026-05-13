@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Search, Edit2, Trash2, Package, Upload, Download, Lock } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import { useAuth, canUseFeature, getQuota } from '../store/auth';
 import { formatRp } from '../lib/format';
 import PageHeader from '../components/PageHeader';
@@ -75,7 +75,7 @@ export default function Products() {
       setOpen(false);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal menyimpan');
+      toastApiError(err, 'Gagal menyimpan');
     } finally {
       setLoading(false);
     }
@@ -88,7 +88,7 @@ export default function Products() {
       toast.success('Produk dinonaktifkan');
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal');
+      toastApiError(err, 'Gagal');
     }
   };
 
@@ -124,7 +124,7 @@ export default function Products() {
       });
       setImportPreview(data);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal parse file');
+      toastApiError(err, 'Gagal parse file');
     } finally {
       setImportLoading(false);
     }
@@ -150,7 +150,7 @@ export default function Products() {
       setImportPreview(null);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal import');
+      toastApiError(err, 'Gagal import');
     } finally {
       setImportLoading(false);
     }

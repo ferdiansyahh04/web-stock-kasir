@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Edit2, KeyRound, PowerOff, Power } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import { useAuth, getQuota } from '../store/auth';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
@@ -44,7 +44,7 @@ export default function Users() {
       toast.success('Tersimpan');
       setOpen(false);
       load();
-    } catch (err) { toast.error(err.response?.data?.message || 'Gagal'); }
+    } catch (err) { toastApiError(err, 'Gagal'); }
   };
 
   const toggleActive = async (u) => {
@@ -52,7 +52,7 @@ export default function Users() {
       await api.post(`/users/${u.id}/toggle-active`);
       toast.success('Status diubah');
       load();
-    } catch (err) { toast.error(err.response?.data?.message || 'Gagal'); }
+    } catch (err) { toastApiError(err, 'Gagal'); }
   };
 
   const reset = async () => {
@@ -61,7 +61,7 @@ export default function Users() {
       await api.post(`/users/${resetFor.id}/reset-password`, { newPassword: newPass });
       toast.success('Password direset');
       setResetFor(null); setNewPass('');
-    } catch (err) { toast.error(err.response?.data?.message || 'Gagal'); }
+    } catch (err) { toastApiError(err, 'Gagal'); }
   };
 
   const roleBadge = {

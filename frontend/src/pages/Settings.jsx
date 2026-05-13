@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Save } from 'lucide-react';
-import api from '../lib/api';
+import api, { toastApiError } from '../lib/api';
 import PageHeader from '../components/PageHeader';
 import ReceiptPrint from '../components/ReceiptPrint';
 import { useAuth } from '../store/auth';
@@ -65,7 +65,7 @@ export default function Settings() {
       setTenant({ ...tenant, ...data });
       toast.success('Pengaturan disimpan');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal menyimpan');
+      toastApiError(err, 'Gagal menyimpan');
     } finally {
       setSaving(false);
     }
