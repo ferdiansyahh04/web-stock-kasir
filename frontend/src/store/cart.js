@@ -39,6 +39,7 @@ export const useCart = create(
             stock: product.stock,
             quantity: qty,
             unit: product.unit,
+            imageThumbUrl: product.imageThumbUrl || null,
           });
         }
         set({ items });

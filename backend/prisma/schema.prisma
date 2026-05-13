@@ -154,6 +154,10 @@ model Product {
   categoryId  Int?
   category    Category? @relation(fields: [categoryId], references: [id])
   isActive    Boolean   @default(true)
+  // Foto produk — disimpan sebagai URL relatif (/uploads/products/<tenantId>/<hash>.webp).
+  // Main = ukuran penuh (max 1200px), thumb = 320px untuk POS grid.
+  imageUrl      String?
+  imageThumbUrl String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

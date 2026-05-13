@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, Edit2, Trash2, Package, Upload, Download, Lock } from 'lucide-react';
+import { Plus, Search, Edit2, Trash2, Package, Upload, Download, Lock, ImageIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { toastApiError } from '../lib/api';
 import { useAuth, canUseFeature, getQuota } from '../store/auth';
@@ -7,10 +7,12 @@ import { formatRp } from '../lib/format';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
 import { confirm as confirmDialog } from '../components/ConfirmDialog';
+import ImageUpload from '../components/ImageUpload';
 
 const empty = {
   sku: '', barcode: '', name: '', description: '', unit: 'pcs',
   costPrice: 0, sellPrice: 0, stock: 0, minStock: 0, categoryId: '', isActive: true,
+  imageUrl: null, imageThumbUrl: null,
 };
 
 export default function Products() {
@@ -47,9 +49,39 @@ export default function Products() {
       sku: p.sku, barcode: p.barcode || '', name: p.name, description: p.description || '',
       unit: p.unit, costPrice: p.costPrice, sellPrice: p.sellPrice, stock: p.stock,
       minStock: p.minStock, categoryId: p.categoryId || '', isActive: p.isActive,
+      imageUrl: p.imageUrl || null, imageThumbUrl: p.imageThumbUrl || null,
     });
     setEditId(p.id);
     setOpen(true);
+  };
+
+  const uploadImage = async (file) => {
+    if (!editId) {
+      toast.error('Simpan produk dulu, baru upload foto');
+      return;
+    }
+    const fd = new FormData();
+    fd.append('file', file);
+    const { data } = await api.post(`/products/${editId}/image`, fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    setForm((f) => ({ ...f, imageUrl: data.imageUrl, imageThumbUrl: data.imageThumbUrl }));
+    toast.success('Foto berhasil diupload');
+    load();
+  };
+
+  const deleteImage = async () => {
+    if (!editId) return;
+    if (!(await confirmDialog({
+      title: 'Hapus foto produk?',
+      message: 'Foto akan dihapus permanen. Kamu bisa upload yang baru kapan saja.',
+      confirmLabel: 'Hapus',
+      tone: 'danger',
+    }))) return;
+    await api.delete(`/products/${editId}/image`);
+    setForm((f) => ({ ...f, imageUrl: null, imageThumbUrl: null }));
+    toast.success('Foto dihapus');
+    load();
   };
 
   const submit = async (e) => {
@@ -224,6 +256,7 @@ export default function Products() {
           <table className="w-full">
             <thead>
               <tr>
+                <th className="table-th w-16">Foto</th>
                 <th className="table-th">SKU</th>
                 <th className="table-th">Nama</th>
                 <th className="table-th">Kategori</th>
@@ -235,13 +268,27 @@ export default function Products() {
             </thead>
             <tbody>
               {products.length === 0 && (
-                <tr><td colSpan={isAdmin ? 7 : 6} className="text-center py-8 text-slate-400">
+                <tr><td colSpan={isAdmin ? 8 : 7} className="text-center py-8 text-slate-400">
                   <Package size={32} className="mx-auto mb-2 opacity-50" />
                   Belum ada produk
                 </td></tr>
               )}
               {products.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50">
+                  <td className="table-td">
+                    {p.imageThumbUrl ? (
+                      <img
+                        src={p.imageThumbUrl}
+                        alt={p.name}
+                        className="w-10 h-10 object-cover rounded-lg border border-line bg-surface-muted"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-lg bg-surface-muted border border-line flex items-center justify-center text-ink-faint">
+                        <ImageIcon size={16} />
+                      </div>
+                    )}
+                  </td>
                   <td className="table-td font-mono text-xs">{p.sku}</td>
                   <td className="table-td">
                     <div className="font-medium">{p.name}</div>
@@ -334,6 +381,18 @@ export default function Products() {
           <div>
             <label className="label">Stok Minimum</label>
             <input type="number" min="0" step="1" inputMode="numeric" className="input tnum" value={form.minStock} onChange={(e) => setForm({ ...form, minStock: e.target.value })} />
+          </div>
+          <div className="col-span-2">
+            <label className="label">Foto Produk</label>
+            <ImageUpload
+              value={form.imageUrl}
+              onUpload={uploadImage}
+              onDelete={deleteImage}
+              disabled={!editId}
+              hint={editId
+                ? 'Seret file gambar atau klik untuk pilih. Otomatis di-resize ke WEBP.'
+                : 'Simpan produk dulu supaya bisa upload foto. Foto akan otomatis ter-link ke SKU yang baru dibuat.'}
+            />
           </div>
           <div className="col-span-2">
             <label className="label">Deskripsi</label>

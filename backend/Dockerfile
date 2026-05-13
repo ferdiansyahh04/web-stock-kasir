@@ -1,7 +1,8 @@
 FROM node:20-alpine
 
 # Prisma on alpine butuh openssl + libc6-compat supaya binary engine cocok.
-RUN apk add --no-cache openssl libc6-compat
+# Sharp butuh vips runtime library untuk image processing.
+RUN apk add --no-cache openssl libc6-compat vips
 
 WORKDIR /app
 
@@ -10,6 +11,9 @@ RUN npm ci --omit=dev || npm install --omit=dev
 
 COPY prisma ./prisma
 COPY src ./src
+
+# Folder upload default; akan di-override volume mount di production.
+RUN mkdir -p /app/uploads
 
 RUN npx prisma generate
 

@@ -254,7 +254,17 @@ export default function Pos() {
                   )}
                 >
                   <div className="relative aspect-square bg-gradient-to-br from-surface-muted to-surface rounded-lg mb-2 flex items-center justify-center overflow-hidden">
-                    <ShoppingCart size={28} className="text-ink-faint/60 group-hover:text-brand-500 transition" />
+                    {p.imageThumbUrl ? (
+                      <img
+                        src={p.imageThumbUrl}
+                        alt={p.name}
+                        className="absolute inset-0 w-full h-full object-cover"
+                        loading="lazy"
+                        draggable={false}
+                      />
+                    ) : (
+                      <ShoppingCart size={28} className="text-ink-faint/60 group-hover:text-brand-500 transition" />
+                    )}
                     {inCart && (
                       <div className="absolute top-1.5 right-1.5 min-w-[22px] h-5 px-1.5 rounded-full bg-brand-600 text-white text-[11px] font-bold flex items-center justify-center shadow-soft">
                         {inCart.quantity}
@@ -340,6 +350,18 @@ export default function Pos() {
           )}
           {items.map((i) => (
             <div key={i.id} className="p-3.5 border-b border-line/70 flex gap-3 hover:bg-surface-muted/50 transition">
+              {i.imageThumbUrl ? (
+                <img
+                  src={i.imageThumbUrl}
+                  alt=""
+                  className="w-12 h-12 rounded-lg object-cover border border-line shrink-0"
+                  loading="lazy"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-lg bg-surface-muted border border-line flex items-center justify-center text-ink-faint shrink-0">
+                  <ShoppingCart size={16} />
+                </div>
+              )}
               <div className="flex-1 min-w-0">
                 <div className="font-medium text-sm line-clamp-1 text-ink">{i.name}</div>
                 <div className="text-xs text-ink-muted tnum">

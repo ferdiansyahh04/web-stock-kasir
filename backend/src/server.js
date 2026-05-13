@@ -4,6 +4,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
+import { promises as fsp } from 'node:fs';
 
 import authRoutes from './routes/auth.routes.js';
 import publicRoutes from './routes/public.routes.js';
@@ -54,6 +55,26 @@ function originChecker(origin, cb) {
 
 app.use(cors({ origin: originChecker, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
+
+// Static serve foto produk.
+//   URL pattern  : /uploads/products/<tenantId>/<file>.webp
+//   Disk path    : UPLOAD_ROOT/products/<tenantId>/<file>.webp (default /app/uploads)
+// File nama-nya sudah pakai hash random, jadi cukup aman di-serve publik tanpa auth.
+// (Tidak ada PII di gambar produk; tenant isolation via subfolder path.)
+// Cache 7 hari karena nama berubah setiap upload ulang.
+const UPLOAD_ROOT = process.env.UPLOAD_ROOT || '/app/uploads';
+fsp.mkdir(UPLOAD_ROOT, { recursive: true }).catch((e) => {
+  console.warn('[uploads] Gagal bikin folder upload:', e.message);
+});
+app.use('/uploads', express.static(UPLOAD_ROOT, {
+  maxAge: '7d',
+  immutable: false,
+  fallthrough: true,
+  setHeaders: (res) => {
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  },
+}));
 
 // Morgan dengan custom token tenant untuk audit-ability.
 morgan.token('tenant', (req) => req.tenantSlug || '-');

@@ -2,6 +2,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import multer from 'multer';
 import * as XLSX from 'xlsx';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { promises as fs } from 'node:fs';
+import sharp from 'sharp';
 import prisma from '../lib/prisma.js';
 import { authorize } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
@@ -10,11 +14,26 @@ import { ensureUnderQuota, requireFeature } from '../middleware/planGate.js';
 
 const router = Router();
 
+// Base folder untuk simpan foto produk. Di production di-volume-mount ke host
+// supaya data tidak hilang saat container rebuild.
+//   /app/uploads di dalam container → /var/lib/posiva/uploads di host.
+const UPLOAD_ROOT = process.env.UPLOAD_ROOT || '/app/uploads';
+
 // Memory storage (tidak tulis ke disk); batas 5 MB cukup untuk ribuan produk Excel
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
 });
+
+// Uploader khusus foto: batas 6 MB supaya foto HP besar masih bisa masuk
+// tapi tidak membuka DoS memory. Validasi mimetype di handler.
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 6 * 1024 * 1024 },
+});
+const ACCEPTED_IMAGE_MIME = new Set([
+  'image/jpeg', 'image/pjpeg', 'image/png', 'image/webp', 'image/gif',
+]);
 
 const productSchema = z.object({
   sku: z.string().min(1),
@@ -28,6 +47,8 @@ const productSchema = z.object({
   minStock: z.number().int().nonnegative().default(0),
   categoryId: z.number().int().optional().nullable(),
   isActive: z.boolean().default(true),
+  imageUrl: z.string().max(500).optional().nullable(),
+  imageThumbUrl: z.string().max(500).optional().nullable(),
 });
 
 // GET list (semua role)
@@ -355,5 +376,148 @@ router.post('/import', authorize('admin'), requireFeature('canImportExcel'), upl
     errors: rowErrors,
   });
 }));
+
+// =============================================================================
+// IMAGE UPLOAD
+//
+// POST /api/products/:id/image (multipart, field "file")
+//   → resize ke 2 ukuran (main max 1200, thumb 320), simpan sebagai .webp
+//   → update Product.imageUrl & imageThumbUrl
+//   → hapus file lama kalau ada
+// DELETE /api/products/:id/image
+//   → hapus file + reset kolom
+//
+// Convention: file disimpan ke
+//   UPLOAD_ROOT/products/<tenantId>/<productId>-<hash>-main.webp
+//   UPLOAD_ROOT/products/<tenantId>/<productId>-<hash>-thumb.webp
+// URL yang dikembalikan relative (/uploads/products/<tenantId>/<file>.webp)
+// supaya frontend bisa pakai langsung (di-proxy nginx).
+// =============================================================================
+
+function productImageDir(tenantId) {
+  return path.join(UPLOAD_ROOT, 'products', String(tenantId));
+}
+
+async function deleteLocalFileByUrl(urlPath) {
+  // urlPath format: "/uploads/products/5/abc-main.webp" → kita cuma hapus
+  // yang memang ada di UPLOAD_ROOT (sanity: jangan hapus sembarang path).
+  if (!urlPath || !urlPath.startsWith('/uploads/')) return;
+  const rel = urlPath.replace(/^\/uploads\//, '');
+  const abs = path.join(UPLOAD_ROOT, rel);
+  // Guard: pastikan resolved path masih di dalam UPLOAD_ROOT (anti path traversal).
+  const absResolved = path.resolve(abs);
+  const rootResolved = path.resolve(UPLOAD_ROOT);
+  if (!absResolved.startsWith(rootResolved + path.sep)) return;
+  try { await fs.unlink(absResolved); } catch { /* file sudah tidak ada, abaikan */ }
+}
+
+router.post('/:id/image',
+  authorize('admin', 'gudang'),
+  imageUpload.single('file'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) return res.status(400).json({ message: 'File tidak ada (field: file)' });
+    if (!ACCEPTED_IMAGE_MIME.has(req.file.mimetype)) {
+      return res.status(400).json({ message: 'Format gambar tidak didukung (jpeg/png/webp/gif)' });
+    }
+
+    const id = parseInt(req.params.id, 10);
+    const product = await prisma.product.findUnique({ where: { id } });
+    if (!product) return res.status(404).json({ message: 'Produk tidak ditemukan' });
+
+    const dir = productImageDir(req.tenantId);
+    await fs.mkdir(dir, { recursive: true });
+
+    const hash = crypto.randomBytes(6).toString('hex');
+    const baseName = `${id}-${hash}`;
+    const mainName = `${baseName}-main.webp`;
+    const thumbName = `${baseName}-thumb.webp`;
+    const mainAbs = path.join(dir, mainName);
+    const thumbAbs = path.join(dir, thumbName);
+
+    try {
+      // Sharp pipeline:
+      //   - auto-rotate berdasarkan EXIF (foto HP sering rotated)
+      //   - resize "inside" = jaga rasio, tidak crop, tidak upsize
+      //   - encode ke WebP: quality 82 untuk main (sweet spot ukuran vs kualitas),
+      //     quality 75 untuk thumb (kecil tapi masih tajam)
+      const pipeline = sharp(req.file.buffer, { failOn: 'none' }).rotate();
+
+      await pipeline
+        .clone()
+        .resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 82 })
+        .toFile(mainAbs);
+
+      await pipeline
+        .clone()
+        .resize({ width: 320, height: 320, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 75 })
+        .toFile(thumbAbs);
+    } catch (e) {
+      // Kalau decoder gagal, cleanup file yg mungkin setengah ketulis.
+      await Promise.all([fs.unlink(mainAbs).catch(() => {}), fs.unlink(thumbAbs).catch(() => {})]);
+      return res.status(400).json({ message: 'Gambar tidak valid atau rusak', detail: e.message });
+    }
+
+    const mainUrl = `/uploads/products/${req.tenantId}/${mainName}`;
+    const thumbUrl = `/uploads/products/${req.tenantId}/${thumbName}`;
+
+    // Hapus foto lama (fire-and-forget, jangan blok response kalau gagal).
+    Promise.all([
+      deleteLocalFileByUrl(product.imageUrl),
+      deleteLocalFileByUrl(product.imageThumbUrl),
+    ]).catch(() => {});
+
+    const updated = await prisma.product.update({
+      where: { id },
+      data: { imageUrl: mainUrl, imageThumbUrl: thumbUrl },
+      include: { category: true },
+    });
+
+    await logActivity({
+      userId: req.user.id,
+      action: 'upload_product_image',
+      entity: 'product',
+      entityId: id,
+      description: `Upload foto produk ${product.name}`,
+      ipAddress: req.ip,
+    });
+
+    res.json(updated);
+  }),
+);
+
+router.delete('/:id/image',
+  authorize('admin', 'gudang'),
+  asyncHandler(async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    const product = await prisma.product.findUnique({ where: { id } });
+    if (!product) return res.status(404).json({ message: 'Produk tidak ditemukan' });
+    if (!product.imageUrl && !product.imageThumbUrl) {
+      return res.json({ message: 'Tidak ada foto' });
+    }
+
+    await Promise.all([
+      deleteLocalFileByUrl(product.imageUrl),
+      deleteLocalFileByUrl(product.imageThumbUrl),
+    ]);
+
+    const updated = await prisma.product.update({
+      where: { id },
+      data: { imageUrl: null, imageThumbUrl: null },
+    });
+
+    await logActivity({
+      userId: req.user.id,
+      action: 'delete_product_image',
+      entity: 'product',
+      entityId: id,
+      description: `Hapus foto produk ${product.name}`,
+      ipAddress: req.ip,
+    });
+
+    res.json(updated);
+  }),
+);
 
 export default router;
