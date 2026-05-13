@@ -145,16 +145,23 @@
     @apply bg-surface-muted/60;
   }
 
-  /* ---------- Badges ---------- */
+  /* ---------- Badges ----------
+     Jangan pakai `dark:` di dalam @apply karena Tailwind 3 tidak support
+     nested dark variant via @apply. Lebih aman tulis dua rule terpisah.
+  */
   .badge {
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5
            text-[11px] font-semibold tracking-wide uppercase;
   }
-  .badge-brand   { @apply badge bg-brand-500/10 text-brand-700 dark:text-brand-300; }
-  .badge-success { @apply badge bg-emerald-500/10 text-emerald-700 dark:text-emerald-300; }
-  .badge-warn    { @apply badge bg-amber-500/10 text-amber-700 dark:text-amber-300; }
-  .badge-danger  { @apply badge bg-rose-500/10 text-rose-700 dark:text-rose-300; }
+  .badge-brand   { @apply badge bg-brand-500/10 text-brand-700; }
+  .badge-success { @apply badge bg-emerald-500/10 text-emerald-700; }
+  .badge-warn    { @apply badge bg-amber-500/10 text-amber-700; }
+  .badge-danger  { @apply badge bg-rose-500/10 text-rose-700; }
   .badge-muted   { @apply badge bg-surface-muted text-ink-muted border border-line; }
+  html.dark .badge-brand   { color: rgb(103 232 249); }
+  html.dark .badge-success { color: rgb(110 231 183); }
+  html.dark .badge-warn    { color: rgb(252 211 77); }
+  html.dark .badge-danger  { color: rgb(251 113 133); }
 
   /* ---------- Kbd ---------- */
   .kbd {
@@ -275,41 +282,60 @@
    remap kelas slate yang paling umum ke nilai yang sesuai dark palette.
    Kelas yang sengaja dipertahankan gelap (mis. sidebar `bg-slate-900`,
    `bg-slate-950`) kita biarkan — mereka tetap konsisten di kedua mode.
+
+   Catatan: Tailwind 3 + default PostCSS tidak support nested CSS selector.
+   Jadi jangan pakai `html.dark { .foo { ... } }`, harus flat `html.dark .foo { ... }`.
    ========================================================================= */
-html.dark {
-  /* Text shades */
-  .text-slate-400 { color: rgb(148 163 184); }
-  .text-slate-500 { color: rgb(148 163 184); }
-  .text-slate-600 { color: rgb(203 213 225); }
-  .text-slate-700 { color: rgb(226 232 240); }
-  .text-slate-800 { color: rgb(241 245 249); }
+html.dark .text-slate-400 { color: rgb(148 163 184); }
+html.dark .text-slate-500 { color: rgb(148 163 184); }
+html.dark .text-slate-600 { color: rgb(203 213 225); }
+html.dark .text-slate-700 { color: rgb(226 232 240); }
+html.dark .text-slate-800 { color: rgb(241 245 249); }
 
-  /* Surface shades — light grays become deep-ink */
-  .bg-white                { background-color: rgb(var(--surface)); }
-  .bg-slate-50             { background-color: rgb(var(--surface-muted)); }
-  .bg-slate-100            { background-color: rgb(var(--surface-muted)); }
-  .hover\:bg-slate-50:hover   { background-color: rgba(148,163,184,0.08); }
-  .hover\:bg-slate-100:hover  { background-color: rgba(148,163,184,0.1); }
+html.dark .bg-white     { background-color: rgb(var(--surface)); }
+html.dark .bg-slate-50  { background-color: rgb(var(--surface-muted)); }
+html.dark .bg-slate-100 { background-color: rgb(var(--surface-muted)); }
+html.dark .hover\:bg-slate-50:hover  { background-color: rgba(148,163,184,0.08); }
+html.dark .hover\:bg-slate-100:hover { background-color: rgba(148,163,184,0.1); }
 
-  /* Borders */
-  .border-slate-100 { border-color: rgb(var(--line)); }
-  .border-slate-200 { border-color: rgb(var(--line)); }
-  .border-slate-300 { border-color: rgb(var(--line-strong)); }
-  .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: rgb(var(--line)); }
+html.dark .border-slate-100 { border-color: rgb(var(--line)); }
+html.dark .border-slate-200 { border-color: rgb(var(--line)); }
+html.dark .border-slate-300 { border-color: rgb(var(--line-strong)); }
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: rgb(var(--line)); }
 
-  /* Soft tints that should invert */
-  .bg-slate-100.text-slate-500,
-  .bg-slate-100.text-slate-700 { background-color: rgba(148,163,184,0.12); color: rgb(203 213 225); }
-
-  /* Status badges tint — brighten on dark bg */
-  .bg-emerald-100 { background-color: rgba(16,185,129,0.15); }
-  .text-emerald-700 { color: rgb(110 231 183); }
-  .bg-amber-100 { background-color: rgba(245,158,11,0.15); }
-  .text-amber-700, .text-amber-800 { color: rgb(252 211 77); }
-  .bg-red-100 { background-color: rgba(244,63,94,0.15); }
-  .text-red-600, .text-red-700 { color: rgb(251 113 133); }
-  .bg-blue-100 { background-color: rgba(59,130,246,0.15); }
-  .text-blue-700 { color: rgb(147 197 253); }
-  .bg-brand-50 { background-color: rgba(20,184,166,0.12); }
-  .text-brand-700, .text-brand-800 { color: rgb(94 234 212); }
+html.dark .bg-slate-100.text-slate-500,
+html.dark .bg-slate-100.text-slate-700 {
+  background-color: rgba(148,163,184,0.12);
+  color: rgb(203 213 225);
 }
+
+/* Status badges tint — brighten on dark bg */
+html.dark .bg-emerald-100 { background-color: rgba(16,185,129,0.15); }
+html.dark .text-emerald-700 { color: rgb(110 231 183); }
+html.dark .bg-amber-100 { background-color: rgba(245,158,11,0.15); }
+html.dark .text-amber-700,
+html.dark .text-amber-800 { color: rgb(252 211 77); }
+html.dark .bg-red-100 { background-color: rgba(244,63,94,0.15); }
+html.dark .text-red-600,
+html.dark .text-red-700 { color: rgb(251 113 133); }
+html.dark .bg-blue-100 { background-color: rgba(59,130,246,0.15); }
+html.dark .text-blue-700 { color: rgb(147 197 253); }
+html.dark .bg-brand-50 { background-color: rgba(20,184,166,0.12); }
+html.dark .text-brand-700,
+html.dark .text-brand-800 { color: rgb(94 234 212); }
+
+/* Backgrounds ringan yang sering dipakai card tinted. Remap ke tint transparan
+   dari warna aslinya supaya tetap readable di dark. */
+html.dark .bg-emerald-50 { background-color: rgba(16,185,129,0.12); }
+html.dark .bg-red-50     { background-color: rgba(244,63,94,0.12); }
+html.dark .bg-amber-50   { background-color: rgba(245,158,11,0.12); }
+html.dark .bg-blue-50    { background-color: rgba(59,130,246,0.12); }
+html.dark .bg-rose-50    { background-color: rgba(244,63,94,0.12); }
+html.dark .border-emerald-200 { border-color: rgba(16,185,129,0.35); }
+html.dark .border-red-200     { border-color: rgba(244,63,94,0.35); }
+html.dark .border-amber-200   { border-color: rgba(245,158,11,0.35); }
+html.dark .border-blue-200    { border-color: rgba(59,130,246,0.35); }
+
+/* Gradient background tint (mis. `from-brand-50 to-white` di Reports) */
+html.dark .from-brand-50 { --tw-gradient-from: rgba(20,184,166,0.10) var(--tw-gradient-from-position); }
+html.dark .to-white      { --tw-gradient-to:   rgba(255,255,255,0) var(--tw-gradient-to-position); }

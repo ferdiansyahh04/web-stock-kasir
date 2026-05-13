@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import {
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
+  Legend,
+} from 'recharts';
 import toast from 'react-hot-toast';
-import { FileSpreadsheet, FileText, Download, Lock } from 'lucide-react';
+import {
+  FileSpreadsheet, FileText, Download, Lock, BarChart3, Sparkles,
+} from 'lucide-react';
+import clsx from 'clsx';
 import api, { apiDownload } from '../lib/api';
 import { useAuth, canUseFeature } from '../store/auth';
 import PageHeader from '../components/PageHeader';
@@ -61,58 +67,87 @@ export default function Reports() {
 
   return (
     <div>
-      <PageHeader title="Laporan" subtitle="Analisis penjualan & keuntungan" />
-      <div className="p-8 space-y-6">
+      <PageHeader title="Laporan" subtitle="Analisis penjualan & keuntungan" icon={BarChart3} />
 
-        {/* Quick stats (tetap pakai chart periode pendek buat UI) */}
-        <div className="flex gap-2">
+      <div className="p-4 lg:p-8 space-y-6">
+
+        {/* Quick chart range selector */}
+        <div className="flex gap-2 flex-wrap">
           {[7, 14, 30, 90].map((n) => (
-            <button key={n} onClick={() => setDays(n)}
-              className={days === n ? 'btn-primary' : 'btn-secondary'}>
+            <button
+              key={n}
+              onClick={() => setDays(n)}
+              className={days === n ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+            >
               {n} hari
             </button>
           ))}
         </div>
 
+        {/* Summary stats */}
         <div className="grid md:grid-cols-3 gap-4">
-          <div className="card p-5">
-            <div className="text-sm text-slate-500">Total Penjualan ({days}h)</div>
-            <div className="text-2xl font-bold">{formatRp(totalSales)}</div>
-          </div>
-          <div className="card p-5">
-            <div className="text-sm text-slate-500">Laba Kotor ({days}h)</div>
-            <div className="text-2xl font-bold text-emerald-600">{formatRp(totalProfit)}</div>
-          </div>
-          <div className="card p-5">
-            <div className="text-sm text-slate-500">Total Transaksi ({days}h)</div>
-            <div className="text-2xl font-bold">{totalTrx}</div>
-          </div>
+          <StatCard label={`Total Penjualan (${days}h)`} value={formatRp(totalSales)} tone="brand" />
+          <StatCard label={`Laba Kotor (${days}h)`} value={formatRp(totalProfit)} tone="emerald" />
+          <StatCard label={`Total Transaksi (${days}h)`} value={totalTrx} tone="amber" />
         </div>
 
-        <div className="card p-6">
-          <h2 className="font-semibold mb-4">Penjualan Harian ({days} hari terakhir)</h2>
+        {/* Chart */}
+        <div className="card p-5 lg:p-6">
+          <div className="flex items-start justify-between mb-4">
+            <div>
+              <h2 className="font-semibold text-ink tracking-tight">Penjualan Harian</h2>
+              <p className="text-xs text-ink-muted mt-0.5">{days} hari terakhir</p>
+            </div>
+            <div className="flex items-center gap-3 text-xs">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-brand-500" />
+                <span className="text-ink-muted">Penjualan</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                <span className="text-ink-muted">Laba</span>
+              </span>
+            </div>
+          </div>
           <div className="h-80">
             <ResponsiveContainer>
-              <BarChart data={daily}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => new Intl.NumberFormat('id-ID', { notation: 'compact' }).format(v)} />
-                <Tooltip formatter={(v) => formatRp(v)} />
-                <Bar dataKey="total" fill="#0d9488" name="Penjualan" />
-                <Bar dataKey="profit" fill="#f59e0b" name="Laba" />
+              <BarChart data={daily} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--line))" vertical={false} />
+                <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'rgb(var(--ink-muted))' }} axisLine={false} tickLine={false} />
+                <YAxis
+                  tick={{ fontSize: 11, fill: 'rgb(var(--ink-muted))' }}
+                  axisLine={false} tickLine={false}
+                  tickFormatter={(v) => new Intl.NumberFormat('id-ID', { notation: 'compact' }).format(v)}
+                />
+                <Tooltip
+                  formatter={(v) => formatRp(v)}
+                  contentStyle={{
+                    background: 'rgb(var(--surface))',
+                    border: '1px solid rgb(var(--line))',
+                    borderRadius: 12,
+                    fontSize: 12,
+                    boxShadow: '0 8px 24px -8px rgba(15,23,42,0.16)',
+                  }}
+                  labelStyle={{ color: 'rgb(var(--ink))', fontWeight: 600 }}
+                  cursor={{ fill: 'rgb(var(--surface-muted))', opacity: 0.6 }}
+                />
+                <Bar dataKey="total" fill="#14b8a6" name="Penjualan" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="profit" fill="#f59e0b" name="Laba" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
+        {/* Top products */}
         <div className="card overflow-hidden">
-          <div className="px-6 py-4 border-b">
-            <h2 className="font-semibold">Top 10 Produk Terlaris</h2>
+          <div className="px-5 py-4 border-b border-line">
+            <h2 className="font-semibold text-ink tracking-tight">Top 10 Produk Terlaris</h2>
+            <p className="text-xs text-ink-muted mt-0.5">Berdasarkan qty terjual</p>
           </div>
           <table className="w-full">
             <thead>
               <tr>
-                <th className="table-th">#</th>
+                <th className="table-th w-12">#</th>
                 <th className="table-th">Produk</th>
                 <th className="table-th text-right">Qty Terjual</th>
                 <th className="table-th text-right">Total Penjualan</th>
@@ -120,31 +155,47 @@ export default function Reports() {
             </thead>
             <tbody>
               {top.map((t, idx) => (
-                <tr key={t.productId}>
-                  <td className="table-td">{idx + 1}</td>
+                <tr key={t.productId} className="hoverable">
+                  <td className="table-td">
+                    <span className={clsx(
+                      'inline-flex items-center justify-center w-6 h-6 rounded-md text-[11px] font-bold',
+                      idx === 0 && 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+                      idx === 1 && 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
+                      idx === 2 && 'bg-orange-500/15 text-orange-700 dark:text-orange-300',
+                      idx > 2 && 'bg-surface-muted text-ink-muted',
+                    )}>
+                      {idx + 1}
+                    </span>
+                  </td>
                   <td className="table-td font-medium">{t.productName}</td>
-                  <td className="table-td text-right">{t.totalQty}</td>
-                  <td className="table-td text-right font-semibold">{formatRp(t.totalSales)}</td>
+                  <td className="table-td text-right tnum">{t.totalQty}</td>
+                  <td className="table-td text-right font-semibold tnum">{formatRp(t.totalSales)}</td>
                 </tr>
               ))}
               {top.length === 0 && (
-                <tr><td colSpan={4} className="text-center py-8 text-slate-400">Belum ada data</td></tr>
+                <tr>
+                  <td colSpan={4} className="text-center py-10 text-ink-faint text-sm">
+                    Belum ada data
+                  </td>
+                </tr>
               )}
             </tbody>
           </table>
         </div>
 
         {/* ===== EXPORT PANEL ===== */}
-        <div className="card p-6 bg-gradient-to-br from-brand-50 to-white">
-          <div className="flex items-start gap-3 mb-4">
-            <Download className="text-brand-700 mt-1" />
+        <div className="card-gradient p-5 lg:p-6">
+          <div className="relative flex items-start gap-3 mb-5">
+            <div className="w-10 h-10 rounded-xl bg-brand-500/15 text-brand-700 dark:text-brand-300 flex items-center justify-center shrink-0">
+              <Download size={18} />
+            </div>
             <div>
-              <h2 className="font-semibold text-slate-800">Download Laporan</h2>
-              <p className="text-sm text-slate-500">Pilih periode lalu download ke Excel atau PDF</p>
+              <h2 className="font-semibold text-ink tracking-tight">Download Laporan</h2>
+              <p className="text-sm text-ink-muted mt-0.5">Pilih periode lalu download ke Excel atau PDF.</p>
             </div>
           </div>
 
-          <div className="flex gap-3 items-end mb-5">
+          <div className="relative flex gap-3 items-end flex-wrap mb-5">
             <div>
               <label className="label text-xs">Dari tanggal</label>
               <input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} />
@@ -154,19 +205,27 @@ export default function Reports() {
               <input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} />
             </div>
             <div className="flex gap-2">
-              <button onClick={() => { setFrom(defaultFrom()); setTo(defaultTo()); }} className="btn-secondary text-xs">
+              <button
+                onClick={() => { setFrom(defaultFrom()); setTo(defaultTo()); }}
+                className="btn-secondary btn-sm"
+              >
                 30 hari terakhir
               </button>
-              <button onClick={() => {
-                const d = new Date(); const first = new Date(d.getFullYear(), d.getMonth(), 1);
-                setFrom(first.toISOString().slice(0, 10)); setTo(defaultTo());
-              }} className="btn-secondary text-xs">
+              <button
+                onClick={() => {
+                  const d = new Date();
+                  const first = new Date(d.getFullYear(), d.getMonth(), 1);
+                  setFrom(first.toISOString().slice(0, 10));
+                  setTo(defaultTo());
+                }}
+                className="btn-secondary btn-sm"
+              >
                 Bulan ini
               </button>
             </div>
           </div>
 
-          <div className="grid md:grid-cols-2 gap-3">
+          <div className="relative grid md:grid-cols-2 gap-3">
             <ExportCard
               label="Penjualan Harian"
               desc="Ringkasan per tanggal: jumlah transaksi, penjualan, laba kotor"
@@ -178,7 +237,7 @@ export default function Reports() {
               exporting={exporting}
             />
             <ExportCard
-              label="Ringkasan (PDF)"
+              label="Ringkasan Bulanan (PDF)"
               desc="Satu halaman ringkasan — cocok untuk cetak dan kirim ke akuntan"
               actions={[
                 { icon: canPdf ? FileText : Lock, label: 'PDF', locked: !canPdf,
@@ -221,8 +280,11 @@ export default function Reports() {
           </div>
 
           {rangeLimited && (
-            <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
-              ⚠ Plan kamu dibatasi laporan <b>{reportRange} hari terakhir</b>. Upgrade ke PRO untuk akses semua periode.
+            <div className="relative mt-4 flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300">
+              <Sparkles size={14} className="shrink-0 mt-0.5" />
+              <div>
+                Plan kamu dibatasi laporan <b>{reportRange} hari terakhir</b>. Upgrade ke PRO untuk akses semua periode.
+              </div>
             </div>
           )}
         </div>
@@ -232,12 +294,32 @@ export default function Reports() {
   );
 }
 
+function StatCard({ label, value, tone = 'brand' }) {
+  const tint = {
+    brand:   'from-brand-500/20 to-brand-500/0',
+    emerald: 'from-emerald-500/20 to-emerald-500/0',
+    amber:   'from-amber-500/20 to-amber-500/0',
+  }[tone];
+  const valColor = {
+    brand:   'text-ink',
+    emerald: 'text-emerald-700 dark:text-emerald-300',
+    amber:   'text-ink',
+  }[tone];
+  return (
+    <div className="relative card p-5 overflow-hidden">
+      <div className={clsx('pointer-events-none absolute -top-8 -right-8 w-32 h-32 rounded-full blur-2xl bg-gradient-to-br opacity-60', tint)} />
+      <div className="relative text-sm text-ink-muted">{label}</div>
+      <div className={clsx('relative text-2xl font-bold mt-1 tnum', valColor)}>{value}</div>
+    </div>
+  );
+}
+
 function ExportCard({ label, desc, actions, exporting }) {
   return (
-    <div className="card p-4 flex flex-col">
+    <div className="card p-4 flex flex-col hover:shadow-lift hover:border-line-strong transition">
       <div className="flex-1">
-        <h3 className="font-semibold text-slate-800">{label}</h3>
-        <p className="text-xs text-slate-500 mt-1">{desc}</p>
+        <h3 className="font-semibold text-ink tracking-tight">{label}</h3>
+        <p className="text-xs text-ink-muted mt-1 leading-relaxed">{desc}</p>
       </div>
       <div className="flex gap-2 mt-3">
         {actions.map((a, i) => (
@@ -245,11 +327,19 @@ function ExportCard({ label, desc, actions, exporting }) {
             key={i}
             onClick={a.onClick}
             disabled={exporting === a.label}
-            className={`flex-1 btn-secondary text-sm ${a.locked ? 'opacity-60' : ''}`}
+            className={clsx(
+              'flex-1 btn-secondary btn-sm inline-flex items-center justify-center gap-1.5',
+              a.locked && 'opacity-75',
+            )}
             title={a.locked ? 'Upgrade ke PRO untuk membuka fitur ini' : ''}
           >
-            <a.icon size={14} /> {exporting === a.label ? '...' : a.label}
-            {a.locked && <span className="ml-1 text-[10px] text-amber-600">PRO</span>}
+            <a.icon size={14} />
+            <span>{exporting === a.label ? '...' : a.label}</span>
+            {a.locked && (
+              <span className="text-[9px] font-bold px-1 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                PRO
+              </span>
+            )}
           </button>
         ))}
       </div>

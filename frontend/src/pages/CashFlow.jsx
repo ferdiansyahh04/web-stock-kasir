@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Plus, Trash2, ArrowDownCircle, ArrowUpCircle, Wallet, TrendingUp, TrendingDown } from 'lucide-react';
+import {
+  Plus, Trash2, ArrowDownCircle, ArrowUpCircle, Wallet,
+  TrendingUp, TrendingDown,
+} from 'lucide-react';
+import clsx from 'clsx';
 import api, { toastApiError } from '../lib/api';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
@@ -106,9 +110,13 @@ export default function CashFlow() {
       <PageHeader
         title="Kas Operasional"
         subtitle="Catat pemasukan & pengeluaran di luar penjualan"
+        icon={Wallet}
         actions={
           <div className="flex gap-2">
-            <button onClick={() => openCreate('IN')} className="btn-secondary text-emerald-700 border-emerald-300 hover:bg-emerald-50">
+            <button
+              onClick={() => openCreate('IN')}
+              className="btn-secondary !border-emerald-500/40 !bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-300 hover:!bg-emerald-500/15"
+            >
               <ArrowDownCircle size={16} /> Kas Masuk
             </button>
             <button onClick={() => openCreate('OUT')} className="btn-primary">
@@ -118,30 +126,29 @@ export default function CashFlow() {
         }
       />
 
-      <div className="p-8 space-y-6">
+      <div className="p-4 lg:p-8 space-y-6">
 
-        {/* Summary cards */}
+        {/* Summary cards — pakai tint tembus pandang supaya bagus di light/dark */}
         <div className="grid md:grid-cols-3 gap-4">
-          <div className="card p-5">
-            <div className="flex items-center gap-2 text-emerald-600 mb-1">
-              <TrendingUp size={18} /> <span className="text-sm font-medium">Kas Masuk</span>
-            </div>
-            <div className="text-2xl font-bold text-slate-800">{formatRp(totalIn)}</div>
-          </div>
-          <div className="card p-5">
-            <div className="flex items-center gap-2 text-red-600 mb-1">
-              <TrendingDown size={18} /> <span className="text-sm font-medium">Kas Keluar</span>
-            </div>
-            <div className="text-2xl font-bold text-slate-800">{formatRp(totalOut)}</div>
-          </div>
-          <div className={`card p-5 ${net >= 0 ? 'bg-emerald-50' : 'bg-red-50'}`}>
-            <div className="flex items-center gap-2 text-slate-700 mb-1">
-              <Wallet size={18} /> <span className="text-sm font-medium">Saldo Bersih</span>
-            </div>
-            <div className={`text-2xl font-bold ${net >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-              {formatRp(net)}
-            </div>
-          </div>
+          <SummaryCard
+            icon={TrendingUp}
+            label="Kas Masuk"
+            value={formatRp(totalIn)}
+            tone="emerald"
+          />
+          <SummaryCard
+            icon={TrendingDown}
+            label="Kas Keluar"
+            value={formatRp(totalOut)}
+            tone="rose"
+          />
+          <SummaryCard
+            icon={Wallet}
+            label="Saldo Bersih"
+            value={formatRp(net)}
+            tone={net >= 0 ? 'emerald' : 'rose'}
+            highlight
+          />
         </div>
 
         {/* Filter */}
@@ -166,8 +173,12 @@ export default function CashFlow() {
             <label className="label text-xs">Cari kategori / catatan</label>
             <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="listrik, plastik, dll" />
           </div>
-          <button onClick={() => { setFrom(weekAgoIso()); setTo(todayIso()); setFilterType(''); setQ(''); }}
-            className="btn-secondary">Reset</button>
+          <button
+            onClick={() => { setFrom(weekAgoIso()); setTo(todayIso()); setFilterType(''); setQ(''); }}
+            className="btn-secondary"
+          >
+            Reset
+          </button>
         </div>
 
         {/* Table */}
@@ -186,31 +197,39 @@ export default function CashFlow() {
             </thead>
             <tbody>
               {list.length === 0 && (
-                <tr><td colSpan={isAdmin ? 7 : 6} className="text-center py-8 text-slate-400">
-                  <Wallet size={32} className="mx-auto mb-2 opacity-50" />
-                  Belum ada entri kas di rentang ini
-                </td></tr>
+                <tr>
+                  <td colSpan={isAdmin ? 7 : 6} className="text-center py-10 text-ink-faint">
+                    <Wallet size={32} className="mx-auto mb-2 opacity-50" />
+                    <div className="text-sm">Belum ada entri kas di rentang ini</div>
+                  </td>
+                </tr>
               )}
               {list.map((e) => (
-                <tr key={e.id} className="hover:bg-slate-50">
-                  <td className="table-td text-xs text-slate-500">{formatDate(e.createdAt)}</td>
+                <tr key={e.id} className="hoverable">
+                  <td className="table-td text-xs text-ink-muted">{formatDate(e.createdAt)}</td>
                   <td className="table-td">
-                    <span className={`badge ${e.type === 'IN'
-                      ? 'bg-emerald-100 text-emerald-700'
-                      : 'bg-red-100 text-red-700'}`}>
-                      {e.type === 'IN' ? 'MASUK' : 'KELUAR'}
+                    <span className={e.type === 'IN' ? 'badge-success' : 'badge-danger'}>
+                      {e.type === 'IN' ? 'Masuk' : 'Keluar'}
                     </span>
                   </td>
                   <td className="table-td font-medium">{e.category}</td>
-                  <td className={`table-td text-right font-semibold ${e.type === 'IN' ? 'text-emerald-700' : 'text-red-700'}`}>
+                  <td className={clsx(
+                    'table-td text-right font-semibold tnum',
+                    e.type === 'IN'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  )}>
                     {e.type === 'IN' ? '+' : '-'}{formatRp(e.amount)}
                   </td>
-                  <td className="table-td text-sm text-slate-600">{e.note || '-'}</td>
-                  <td className="table-td text-xs text-slate-500">{e.user?.name}</td>
+                  <td className="table-td text-sm text-ink-muted">{e.note || '-'}</td>
+                  <td className="table-td text-xs text-ink-muted">{e.user?.name}</td>
                   {isAdmin && (
                     <td className="table-td text-right">
-                      <button onClick={() => remove(e)} className="p-2 hover:bg-red-50 text-red-600 rounded"
-                        title="Hapus (hanya entri hari ini)">
+                      <button
+                        onClick={() => remove(e)}
+                        className="p-2 hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 rounded-lg transition"
+                        title="Hapus (hanya entri hari ini)"
+                      >
                         <Trash2 size={16} />
                       </button>
                     </td>
@@ -230,8 +249,7 @@ export default function CashFlow() {
         footer={
           <>
             <button onClick={() => setOpen(false)} className="btn-secondary">Batal</button>
-            <button onClick={submit} disabled={saving}
-              className={form.type === 'IN' ? 'btn-primary bg-emerald-600 hover:bg-emerald-700' : 'btn-primary'}>
+            <button onClick={submit} disabled={saving} className="btn-primary">
               {saving ? 'Menyimpan...' : 'Simpan'}
             </button>
           </>
@@ -241,18 +259,28 @@ export default function CashFlow() {
           <div>
             <label className="label">Tipe</label>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button"
+              <button
+                type="button"
                 onClick={() => setForm({ ...form, type: 'IN', category: '' })}
-                className={`py-3 px-4 rounded-lg border font-medium flex items-center justify-center gap-2 transition ${
-                  form.type === 'IN' ? 'bg-emerald-100 border-emerald-400 text-emerald-800' : 'bg-white border-slate-200'
-                }`}>
+                className={clsx(
+                  'py-3 px-4 rounded-lg border font-medium flex items-center justify-center gap-2 transition text-sm',
+                  form.type === 'IN'
+                    ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300 shadow-soft'
+                    : 'bg-surface border-line text-ink-muted hover:text-ink hover:border-line-strong',
+                )}
+              >
                 <ArrowDownCircle size={18} /> Kas Masuk
               </button>
-              <button type="button"
+              <button
+                type="button"
                 onClick={() => setForm({ ...form, type: 'OUT', category: '' })}
-                className={`py-3 px-4 rounded-lg border font-medium flex items-center justify-center gap-2 transition ${
-                  form.type === 'OUT' ? 'bg-red-100 border-red-400 text-red-800' : 'bg-white border-slate-200'
-                }`}>
+                className={clsx(
+                  'py-3 px-4 rounded-lg border font-medium flex items-center justify-center gap-2 transition text-sm',
+                  form.type === 'OUT'
+                    ? 'bg-rose-500/15 border-rose-500/50 text-rose-700 dark:text-rose-300 shadow-soft'
+                    : 'bg-surface border-line text-ink-muted hover:text-ink hover:border-line-strong',
+                )}
+              >
                 <ArrowUpCircle size={18} /> Kas Keluar
               </button>
             </div>
@@ -262,33 +290,95 @@ export default function CashFlow() {
             <label className="label">Kategori</label>
             <div className="flex flex-wrap gap-1.5 mb-2">
               {QUICK_CATEGORIES[form.type].map((c) => (
-                <button key={c} type="button" onClick={() => setForm({ ...form, category: c })}
-                  className={`text-xs px-3 py-1 rounded-full border ${
-                    form.category === c ? 'bg-brand-700 text-white border-brand-700' : 'bg-white text-slate-600 border-slate-300 hover:border-slate-400'
-                  }`}>
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setForm({ ...form, category: c })}
+                  className={clsx(
+                    'text-xs px-3 py-1 rounded-full border transition',
+                    form.category === c
+                      ? 'bg-brand-600 text-white border-brand-600'
+                      : 'bg-surface text-ink-muted border-line hover:text-ink hover:border-line-strong',
+                  )}
+                >
                   {c}
                 </button>
               ))}
             </div>
-            <input className="input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}
-              placeholder="Pilih atau ketik sendiri" required />
+            <input
+              className="input"
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              placeholder="Pilih atau ketik sendiri"
+              required
+            />
           </div>
 
           <div>
             <label className="label">Nominal (Rp)</label>
-            <input type="number" className="input text-right text-lg font-semibold"
-              value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })}
-              placeholder="0" required min="1" />
+            <input
+              type="number"
+              min="1"
+              step="1"
+              inputMode="numeric"
+              className="input text-right text-lg font-semibold tnum"
+              value={form.amount}
+              onChange={(e) => setForm({ ...form, amount: e.target.value })}
+              placeholder="0"
+              required
+            />
           </div>
 
           <div>
             <label className="label">Catatan (opsional)</label>
-            <textarea rows={2} className="input" value={form.note}
+            <textarea
+              rows={2}
+              className="input"
+              value={form.note}
               onChange={(e) => setForm({ ...form, note: e.target.value })}
-              placeholder="Misal: beli di Indomaret, kembalian diminta" />
+              placeholder="Misal: beli di Indomaret, kembalian diminta"
+            />
           </div>
         </form>
       </Modal>
+    </div>
+  );
+}
+
+/**
+ * Summary card untuk Kas Masuk / Keluar / Saldo. Pakai tint transparan
+ * berbasis brand color supaya readable di light maupun dark mode.
+ */
+function SummaryCard({ icon: Icon, label, value, tone = 'emerald', highlight }) {
+  const tint = {
+    emerald: {
+      ring: 'from-emerald-500/20 to-emerald-500/0',
+      iconBg: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+      value: 'text-emerald-700 dark:text-emerald-300',
+    },
+    rose: {
+      ring: 'from-rose-500/20 to-rose-500/0',
+      iconBg: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
+      value: 'text-rose-700 dark:text-rose-300',
+    },
+  }[tone];
+
+  return (
+    <div className="relative card p-5 overflow-hidden">
+      <div className={clsx('pointer-events-none absolute -top-8 -right-8 w-32 h-32 rounded-full blur-2xl bg-gradient-to-br opacity-60', tint.ring)} />
+      <div className="relative flex items-center gap-3">
+        <div className={clsx('w-10 h-10 rounded-xl flex items-center justify-center', tint.iconBg)}>
+          <Icon size={18} />
+        </div>
+        <div className="text-sm font-medium text-ink-muted">{label}</div>
+      </div>
+      <div className={clsx(
+        'relative mt-3 font-bold tnum',
+        highlight ? 'text-2xl lg:text-3xl' : 'text-2xl',
+        highlight ? tint.value : 'text-ink',
+      )}>
+        {value}
+      </div>
     </div>
   );
 }
