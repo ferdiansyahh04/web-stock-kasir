@@ -7,7 +7,7 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import sharp from 'sharp';
 import prisma from '../lib/prisma.js';
-import { authorize } from '../middleware/auth.js';
+import { authorize, rebindTenantContext } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { logActivity } from '../lib/logger.js';
 import { ensureUnderQuota, requireFeature } from '../middleware/planGate.js';
@@ -269,7 +269,7 @@ router.get('/import/template', authorize('admin'), requireFeature('canImportExce
 }));
 
 // POST /api/products/import (multipart, field "file")
-router.post('/import', authorize('admin'), requireFeature('canImportExcel'), upload.single('file'), asyncHandler(async (req, res) => {
+router.post('/import', authorize('admin'), requireFeature('canImportExcel'), upload.single('file'), rebindTenantContext, asyncHandler(async (req, res) => {
   if (!req.file) return res.status(400).json({ message: 'File tidak ada (field: file)' });
   const isDryRun = String(req.query.dryRun || 'false') === 'true';
 
@@ -414,12 +414,16 @@ async function deleteLocalFileByUrl(urlPath) {
 router.post('/:id/image',
   authorize('admin', 'gudang'),
   imageUpload.single('file'),
+  rebindTenantContext,
   asyncHandler(async (req, res) => {
     if (!req.file) return res.status(400).json({ message: 'File tidak ada (field: file)' });
     if (!ACCEPTED_IMAGE_MIME.has(req.file.mimetype)) {
       return res.status(400).json({ message: 'Format gambar tidak didukung (jpeg/png/webp/gif)' });
     }
 
+    // rebindTenantContext sudah re-establish ALS sebelum handler ini, jadi
+    // Prisma tenant-scoped aman dipakai lagi (meski multer sempat keluar dari
+    // ALS saat parse stream).
     const id = parseInt(req.params.id, 10);
     const product = await prisma.product.findUnique({ where: { id } });
     if (!product) return res.status(404).json({ message: 'Produk tidak ditemukan' });
@@ -490,6 +494,8 @@ router.post('/:id/image',
 router.delete('/:id/image',
   authorize('admin', 'gudang'),
   asyncHandler(async (req, res) => {
+    // Endpoint ini tidak pakai multer, jadi ALS context dari `authenticate`
+    // masih valid. Aman pakai tenantPrisma langsung.
     const id = parseInt(req.params.id, 10);
     const product = await prisma.product.findUnique({ where: { id } });
     if (!product) return res.status(404).json({ message: 'Produk tidak ditemukan' });

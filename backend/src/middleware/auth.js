@@ -43,6 +43,36 @@ export function authorize(...allowedRoles) {
   };
 }
 
+/**
+ * Re-apply tenant context ke AsyncLocalStorage.
+ *
+ * Masalah: beberapa middleware stream-based (multer.single/array, busboy,
+ * pipeline file upload) memproses body via callback/worker yang kadang
+ * terpental keluar dari ALS context yang di-setup `authenticate`.
+ * Gejala: request pertama sukses, request berikutnya error
+ * "dipanggil tanpa tenant context".
+ *
+ * Solusi: pasang middleware ini SETELAH multer untuk handler yang akan
+ * melakukan query Prisma tenant-scoped. Ia membaca tenantId dari req.user
+ * (yang stabil di seluruh lifecycle request) dan re-wrap next() dalam ALS.
+ *
+ * Pemakaian:
+ *   router.post('/foo', upload.single('file'), rebindTenantContext, handler);
+ */
+export function rebindTenantContext(req, res, next) {
+  if (!req.user?.tenantId) {
+    return res.status(401).json({ message: 'Token tidak mengandung tenant' });
+  }
+  runWithTenantContext(
+    {
+      tenantId: req.user.tenantId,
+      tenantSlug: req.user.tenantSlug,
+      userId: req.user.id,
+    },
+    () => next(),
+  );
+}
+
 // Cek ringan user masih aktif + tenant masih valid.
 // Dipanggil opsional di endpoint sensitif.
 export async function ensureActiveUser(req, res, next) {
