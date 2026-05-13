@@ -32,9 +32,3 @@ export function withTenantId(tenantId, fn) {
   const existing = storage.getStore() || {};
   return storage.run({ ...existing, tenantId }, fn);
 }
-
-/**
- * Jalankan callback tanpa tenant context (akses raw untuk signup / maintenance).
- * Berbeda dari withTenantId(null) karena extension akan menolak model scoped tanpa tenantId.
- * Pakai rawPrisma langsung di handler.
- */

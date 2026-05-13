@@ -4,27 +4,27 @@ import { authorize } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { buildXlsx, sendXlsx, streamPdf, pdfHeader, pdfTable, formatIDR } from '../lib/exporters.js';
 import { requireFeature, ensureReportRange } from '../middleware/planGate.js';
+import { startOfDay, endOfDay, startOfDaysAgo, formatDateKey } from '../lib/time.js';
 
 const router = Router();
 router.use(authorize('admin'));
 
-// Helper: parse rentang tanggal dari query.
+// Helper: parse rentang tanggal dari query. Semua batas dihitung di zona
+// APP_TIMEZONE (default Asia/Jakarta) supaya "hari ini" konsisten untuk user.
 // Default: 30 hari terakhir.
 function parseRange(req) {
-  const from = req.query.from ? new Date(String(req.query.from)) : null;
-  const to = req.query.to ? new Date(String(req.query.to)) : null;
+  const from = req.query.from ? new Date(String(req.query.from) + 'T00:00:00') : null;
+  const to = req.query.to ? new Date(String(req.query.to) + 'T23:59:59') : null;
 
-  const start = from || (() => { const d = new Date(); d.setDate(d.getDate() - 29); return d; })();
-  const end = to || new Date();
-  start.setHours(0, 0, 0, 0);
-  end.setHours(23, 59, 59, 999);
-  return { start, end, label: `${start.toISOString().slice(0, 10)} s/d ${end.toISOString().slice(0, 10)}` };
+  const start = startOfDay(from || startOfDaysAgo(29));
+  const end = endOfDay(to || new Date());
+  return { start, end, label: `${formatDateKey(start)} s/d ${formatDateKey(end)}` };
 }
 
 // Dashboard ringkas: penjualan hari ini, jumlah transaksi, produk low stock
 router.get('/summary', asyncHandler(async (req, res) => {
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  const end = new Date(); end.setHours(23, 59, 59, 999);
+  const start = startOfDay();
+  const end = endOfDay();
 
   const [todayTrx, allProducts, totalUsers] = await Promise.all([
     prisma.transaction.findMany({
@@ -55,10 +55,8 @@ router.get('/summary', asyncHandler(async (req, res) => {
 
 // Penjualan harian untuk chart
 router.get('/sales-daily', asyncHandler(async (req, res) => {
-  const days = parseInt(req.query.days || '14', 10);
-  const start = new Date();
-  start.setDate(start.getDate() - days + 1);
-  start.setHours(0, 0, 0, 0);
+  const days = Math.max(1, Math.min(365, parseInt(req.query.days || '14', 10)));
+  const start = startOfDaysAgo(days - 1);
 
   const trx = await prisma.transaction.findMany({
     where: { createdAt: { gte: start } },
@@ -66,15 +64,16 @@ router.get('/sales-daily', asyncHandler(async (req, res) => {
     orderBy: { createdAt: 'asc' },
   });
 
+  // Build seed map untuk semua tanggal, bahkan yang belum ada transaksi, supaya
+  // chart tidak bolong. Key pakai date YYYY-MM-DD di zona lokal.
   const map = new Map();
   for (let i = 0; i < days; i++) {
-    const d = new Date(start);
-    d.setDate(d.getDate() + i);
-    const key = d.toISOString().slice(0, 10);
+    const d = new Date(start.getTime() + i * 24 * 60 * 60 * 1000);
+    const key = formatDateKey(d);
     map.set(key, { date: key, total: 0, profit: 0, count: 0 });
   }
   for (const t of trx) {
-    const key = t.createdAt.toISOString().slice(0, 10);
+    const key = formatDateKey(t.createdAt);
     const row = map.get(key);
     if (!row) continue;
     row.total += t.total;
@@ -125,10 +124,10 @@ router.get('/export/sales-daily.xlsx', ensureReportRange(), asyncHandler(async (
     orderBy: { createdAt: 'asc' },
   });
 
-  // Agregasi per tanggal
+  // Agregasi per tanggal (timezone-aware)
   const map = new Map();
   for (const t of trx) {
-    const key = t.createdAt.toISOString().slice(0, 10);
+    const key = formatDateKey(t.createdAt);
     const row = map.get(key) || { tanggal: key, transaksi: 0, penjualan: 0, laba: 0 };
     row.transaksi += 1;
     row.penjualan += t.total;
@@ -147,7 +146,7 @@ router.get('/export/sales-daily.xlsx', ensureReportRange(), asyncHandler(async (
   ];
 
   const buf = buildXlsx([{ name: 'Penjualan Harian', rows: data, colWidths: [15, 18, 18, 18] }]);
-  sendXlsx(res, `penjualan-harian-${start.toISOString().slice(0, 10)}-${end.toISOString().slice(0, 10)}.xlsx`, buf);
+  sendXlsx(res, `penjualan-harian-${formatDateKey(start)}-${formatDateKey(end)}.xlsx`, buf);
 }));
 
 router.get('/export/sales-daily.pdf', requireFeature('canExportPdf'), ensureReportRange(), asyncHandler(async (req, res) => {
@@ -162,7 +161,7 @@ router.get('/export/sales-daily.pdf', requireFeature('canExportPdf'), ensureRepo
 
   const map = new Map();
   for (const t of trx) {
-    const key = t.createdAt.toISOString().slice(0, 10);
+    const key = formatDateKey(t.createdAt);
     const row = map.get(key) || { tanggal: key, transaksi: 0, penjualan: 0, laba: 0 };
     row.transaksi += 1;
     row.penjualan += t.total;
@@ -174,7 +173,7 @@ router.get('/export/sales-daily.pdf', requireFeature('canExportPdf'), ensureRepo
   const totalLaba = rows.reduce((s, r) => s + r.laba, 0);
   const totalTrx = rows.reduce((s, r) => s + r.transaksi, 0);
 
-  streamPdf(res, `penjualan-harian-${start.toISOString().slice(0, 10)}-${end.toISOString().slice(0, 10)}.pdf`, (doc) => {
+  streamPdf(res, `penjualan-harian-${formatDateKey(start)}-${formatDateKey(end)}.pdf`, (doc) => {
     pdfHeader(doc, { tenant, title: 'Laporan Penjualan Harian', subtitle: `Periode: ${label}` });
     pdfTable(doc, {
       columns: [
@@ -238,7 +237,7 @@ router.get('/export/transactions.xlsx', ensureReportRange(), asyncHandler(async 
     { name: 'Transaksi', rows: summaryRows, colWidths: [15, 20, 18, 12, 12, 10, 10, 12, 12, 12, 30] },
     { name: 'Detail Item', rows: itemRows, colWidths: [15, 20, 35, 8, 12, 12, 12, 12] },
   ]);
-  sendXlsx(res, `transaksi-${start.toISOString().slice(0, 10)}-${end.toISOString().slice(0, 10)}.xlsx`, buf);
+  sendXlsx(res, `transaksi-${formatDateKey(start)}-${formatDateKey(end)}.xlsx`, buf);
 }));
 
 // ---- 3. Top Produk (dalam periode) ----
@@ -267,7 +266,7 @@ router.get('/export/top-products.xlsx', ensureReportRange(), asyncHandler(async 
     ...sorted.map((r, idx) => [idx + 1, r.productName, r.qty, r.sales, r.profit]),
   ];
   const buf = buildXlsx([{ name: 'Top Produk', rows, colWidths: [8, 40, 15, 18, 18] }]);
-  sendXlsx(res, `top-produk-${start.toISOString().slice(0, 10)}-${end.toISOString().slice(0, 10)}.xlsx`, buf);
+  sendXlsx(res, `top-produk-${formatDateKey(start)}-${formatDateKey(end)}.xlsx`, buf);
 }));
 
 // ---- 4. Inventory / Stok Produk (snapshot saat ini) ----
@@ -298,7 +297,7 @@ router.get('/export/inventory.xlsx', asyncHandler(async (req, res) => {
   rows.push(['TOTAL', '', '', '', '', '', '', '', '', totalNilai]);
 
   const buf = buildXlsx([{ name: 'Inventory', rows, colWidths: [15, 15, 35, 15, 10, 12, 12, 10, 12, 15] }]);
-  sendXlsx(res, `inventory-${new Date().toISOString().slice(0, 10)}.xlsx`, buf);
+  sendXlsx(res, `inventory-${formatDateKey(new Date())}.xlsx`, buf);
 }));
 
 // ---- 5. Kas Operasional ----
@@ -328,7 +327,7 @@ router.get('/export/cashflow.xlsx', ensureReportRange(), asyncHandler(async (req
   data.push(['SALDO BERSIH', '', '', totalIn - totalOut, '', '']);
 
   const buf = buildXlsx([{ name: 'Kas Operasional', rows: data, colWidths: [20, 10, 25, 15, 40, 20] }]);
-  sendXlsx(res, `kas-operasional-${start.toISOString().slice(0, 10)}-${end.toISOString().slice(0, 10)}.xlsx`, buf);
+  sendXlsx(res, `kas-operasional-${formatDateKey(start)}-${formatDateKey(end)}.xlsx`, buf);
 }));
 
 // ---- 6. Laporan summary PDF (bulanan) — cocok untuk print ----
@@ -356,7 +355,7 @@ router.get('/export/monthly-summary.pdf', requireFeature('canExportPdf'), ensure
     byPayment[t.paymentType] = (byPayment[t.paymentType] || 0) + t.total;
   }
 
-  streamPdf(res, `ringkasan-${start.toISOString().slice(0, 10)}-${end.toISOString().slice(0, 10)}.pdf`, (doc) => {
+  streamPdf(res, `ringkasan-${formatDateKey(start)}-${formatDateKey(end)}.pdf`, (doc) => {
     pdfHeader(doc, { tenant, title: 'Ringkasan Penjualan', subtitle: `Periode: ${label}` });
 
     // Overview

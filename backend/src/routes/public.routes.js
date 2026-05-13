@@ -183,7 +183,7 @@ router.post('/signup', signupLimiter, asyncHandler(async (req, res) => {
       tenantSlug: tenant.slug,
     },
     process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '8h' }
+    { expiresIn: process.env.JWT_EXPIRES_IN || '12h' }
   );
 
   res.status(201).json({

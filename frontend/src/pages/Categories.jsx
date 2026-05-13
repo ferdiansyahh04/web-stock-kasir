@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import api, { toastApiError } from '../lib/api';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
+import { confirm as confirmDialog } from '../components/ConfirmDialog';
 
 export default function Categories() {
   const [list, setList] = useState([]);
@@ -31,7 +32,12 @@ export default function Categories() {
   };
 
   const remove = async (c) => {
-    if (!confirm(`Hapus kategori ${c.name}?`)) return;
+    if (!(await confirmDialog({
+      title: `Hapus kategori ${c.name}?`,
+      message: 'Kategori akan dihapus. Produk yang terkait tidak ikut terhapus tapi kategorinya jadi kosong.',
+      confirmLabel: 'Hapus',
+      tone: 'danger',
+    }))) return;
     try {
       await api.delete(`/categories/${c.id}`);
       toast.success('Dihapus');

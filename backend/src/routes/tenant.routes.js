@@ -8,6 +8,7 @@ import { asyncHandler } from '../middleware/error.js';
 import { invalidateTenant } from '../lib/tenantCache.js';
 import { logActivity } from '../lib/logger.js';
 import { getPlanLimits } from '../lib/planLimits.js';
+import { startOfMonth } from '../lib/time.js';
 
 const router = Router();
 
@@ -29,9 +30,8 @@ router.get('/', asyncHandler(async (req, res) => {
     rawPrisma.product.count({ where: { tenantId: req.tenantId, isActive: true } }),
     rawPrisma.user.count({ where: { tenantId: req.tenantId, isActive: true } }),
     (() => {
-      const m = new Date(); m.setDate(1); m.setHours(0, 0, 0, 0);
       return rawPrisma.transaction.count({
-        where: { tenantId: req.tenantId, createdAt: { gte: m } },
+        where: { tenantId: req.tenantId, createdAt: { gte: startOfMonth() } },
       });
     })(),
     rawPrisma.subscription.findUnique({

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { toastApiError } from '../lib/api';
+import { confirm as confirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../store/auth';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
@@ -35,7 +36,12 @@ export default function Suppliers() {
     } catch (err) { toastApiError(err, 'Gagal'); }
   };
   const remove = async (s) => {
-    if (!confirm(`Hapus supplier ${s.name}?`)) return;
+    if (!(await confirmDialog({
+      title: `Hapus supplier ${s.name}?`,
+      message: 'Supplier akan dihapus permanen (hanya bisa jika belum ada pembelian).',
+      confirmLabel: 'Hapus',
+      tone: 'danger',
+    }))) return;
     try { await api.delete(`/suppliers/${s.id}`); toast.success('Dihapus'); load(); }
     catch (err) { toastApiError(err, 'Gagal'); }
   };

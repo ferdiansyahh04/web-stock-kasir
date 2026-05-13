@@ -6,6 +6,7 @@ import { useAuth, canUseFeature, getQuota } from '../store/auth';
 import { formatRp } from '../lib/format';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
+import { confirm as confirmDialog } from '../components/ConfirmDialog';
 
 const empty = {
   sku: '', barcode: '', name: '', description: '', unit: 'pcs',
@@ -82,7 +83,12 @@ export default function Products() {
   };
 
   const remove = async (p) => {
-    if (!confirm(`Nonaktifkan produk ${p.name}?`)) return;
+    if (!(await confirmDialog({
+      title: `Nonaktifkan produk ${p.name}?`,
+      message: 'Produk akan disembunyikan dari daftar POS. Bisa diaktifkan kembali lewat edit.',
+      confirmLabel: 'Nonaktifkan',
+      tone: 'danger',
+    }))) return;
     try {
       await api.delete(`/products/${p.id}`);
       toast.success('Produk dinonaktifkan');
@@ -135,7 +141,12 @@ export default function Products() {
     if (!importPreview || importPreview.summary.errors > 0) {
       return toast.error('Masih ada baris error, perbaiki file dulu');
     }
-    if (!confirm(`Import ${importPreview.summary.valid} produk? SKU yang sudah ada akan di-update.`)) return;
+    if (!(await confirmDialog({
+      title: `Import ${importPreview.summary.valid} produk?`,
+      message: 'SKU yang sudah ada akan di-update; SKU baru akan dibuat. Stok dan harga akan disesuaikan dengan file.',
+      confirmLabel: 'Ya, import sekarang',
+      tone: 'primary',
+    }))) return;
 
     setImportLoading(true);
     try {
@@ -308,21 +319,21 @@ export default function Products() {
           </div>
           <div>
             <label className="label">Harga Beli</label>
-            <input type="number" className="input" value={form.costPrice} onChange={(e) => setForm({ ...form, costPrice: e.target.value })} />
+            <input type="number" min="0" step="1" inputMode="numeric" className="input tnum" value={form.costPrice} onChange={(e) => setForm({ ...form, costPrice: e.target.value })} />
           </div>
           <div>
             <label className="label">Harga Jual</label>
-            <input type="number" className="input" value={form.sellPrice} onChange={(e) => setForm({ ...form, sellPrice: e.target.value })} />
+            <input type="number" min="0" step="1" inputMode="numeric" className="input tnum" value={form.sellPrice} onChange={(e) => setForm({ ...form, sellPrice: e.target.value })} />
           </div>
           {!editId && (
             <div>
               <label className="label">Stok Awal</label>
-              <input type="number" className="input" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} />
+              <input type="number" min="0" step="1" inputMode="numeric" className="input tnum" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} />
             </div>
           )}
           <div>
             <label className="label">Stok Minimum</label>
-            <input type="number" className="input" value={form.minStock} onChange={(e) => setForm({ ...form, minStock: e.target.value })} />
+            <input type="number" min="0" step="1" inputMode="numeric" className="input tnum" value={form.minStock} onChange={(e) => setForm({ ...form, minStock: e.target.value })} />
           </div>
           <div className="col-span-2">
             <label className="label">Deskripsi</label>

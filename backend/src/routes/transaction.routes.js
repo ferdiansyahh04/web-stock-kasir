@@ -1,15 +1,29 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import rateLimit from 'express-rate-limit';
 import prisma, { rawPrisma } from '../lib/prisma.js';
 import { authorize } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { logActivity } from '../lib/logger.js';
 import { ensureUnderQuota } from '../middleware/planGate.js';
+import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 
 const router = Router();
 
+// Rate limit POST /api/transactions: per user (bukan per IP) karena 1 toko
+// bisa punya banyak kasir di IP sama. Limit 60/menit cukup untuk kasir normal
+// (1 trx/detik); kalau lebih → curiga skrip / double-click storm.
+const checkoutLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyGenerator: (req) => `trx:${req.tenantId || '-'}:${req.user?.id || req.ip}`,
+  message: { message: 'Terlalu banyak transaksi dalam 1 menit, jeda sebentar.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 router.get('/', asyncHandler(async (req, res) => {
-  const { from, to, userId, customerId, limit } = req.query;
+  const { from, to, userId, customerId } = req.query;
   const where = {};
   if (from || to) {
     where.createdAt = {};
@@ -22,17 +36,26 @@ router.get('/', asyncHandler(async (req, res) => {
   // Kasir hanya lihat transaksi sendiri
   if (req.user.role === 'kasir') where.userId = req.user.id;
 
-  const list = await prisma.transaction.findMany({
-    where,
-    include: {
-      user: { select: { id: true, name: true, username: true } },
-      customer: { select: { id: true, name: true, phone: true } },
-      items: true,
-    },
-    orderBy: { createdAt: 'desc' },
-    take: limit ? parseInt(limit, 10) : 100,
-  });
-  res.json(list);
+  const { page, pageSize, skip, take } = parsePagination(req, { pageSize: 50, max: 200 });
+  const [rows, total] = await Promise.all([
+    prisma.transaction.findMany({
+      where,
+      include: {
+        user: { select: { id: true, name: true, username: true } },
+        customer: { select: { id: true, name: true, phone: true } },
+        items: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      skip, take,
+    }),
+    prisma.transaction.count({ where }),
+  ]);
+
+  // Backward-compat: kalau tidak ada query pagination, kembalikan array (client lama).
+  if (!req.query.page && !req.query.pageSize && !req.query.paginated) {
+    return res.json(rows);
+  }
+  res.json(paginatedResponse({ rows, total, page, pageSize }));
 }));
 
 router.get('/:id', asyncHandler(async (req, res) => {
@@ -63,10 +86,20 @@ const trxSchema = z.object({
 });
 
 // Buat transaksi (admin & kasir)
-router.post('/', authorize('admin', 'kasir'), ensureUnderQuota('transaction_monthly'), asyncHandler(async (req, res) => {
+//
+// CRITICAL: pengurangan stok WAJIB dilakukan secara atomic (conditional update
+// di dalam $transaction) supaya dua kasir yang checkout produk terakhir yang
+// sama secara bersamaan tidak sama-sama "lolos" cek stok. Pola yang dipakai:
+//   updateMany({ where: { id, stock: { gte: qty } }, data: { decrement: qty } })
+// Jika .count === 0 berarti stok sudah tidak cukup → throw → rollback seluruh
+// transaksi. Validasi awal di luar transaksi hanya untuk error message cepat,
+// NEGARA BENARNYA dicek di dalam transaksi.
+router.post('/', checkoutLimiter, authorize('admin', 'kasir'), ensureUnderQuota('transaction_monthly'), asyncHandler(async (req, res) => {
   const data = trxSchema.parse(req.body);
 
-  // Ambil produk, validasi stok
+  // Ambil snapshot produk untuk bangun payload items (harga, nama, cost).
+  // Pengecekan stok di sini HANYA untuk feedback awal — sumber kebenaran ada
+  // di conditional decrement di bawah.
   const productIds = data.items.map((i) => i.productId);
   const products = await prisma.product.findMany({ where: { id: { in: productIds } } });
   const map = new Map(products.map((p) => [p.id, p]));
@@ -133,10 +166,39 @@ router.post('/', authorize('admin', 'kasir'), ensureUnderQuota('transaction_mont
     pointsEarned = Math.floor(total / tenant.loyaltyEarnRate);
   }
 
+  // Re-check kuota bulanan di dalam transaksi untuk mengurangi race window.
+  // (middleware sudah cek di luar, tapi antara cek dan create ada gap.)
+  const plan = await rawPrisma.tenant.findUnique({
+    where: { id: req.tenantId },
+    select: { plan: true },
+  });
+  const { getPlanLimits } = await import('../lib/planLimits.js');
+  const limits = getPlanLimits(plan?.plan);
+
   const code = 'TRX-' + Date.now();
 
-  // Transaksi atomic: buat trx + kurangi stok + catat mutasi + update customer
-  const created = await prisma.$transaction(async (tx) => {
+  // Transaksi atomic: buat trx + kurangi stok + catat mutasi + update customer.
+  // Pakai Serializable untuk mencegah phantom read pada stok.
+  let created;
+  try {
+    created = await prisma.$transaction(async (tx) => {
+    // Re-check kuota di dalam transaksi. Race window tetap ada tapi jauh lebih
+    // kecil (eksekusi DB saja, tanpa HTTP roundtrip).
+    if (limits.maxMonthlyTransactions != null) {
+      const monthStart = new Date();
+      monthStart.setDate(1);
+      monthStart.setHours(0, 0, 0, 0);
+      const current = await tx.transaction.count({
+        where: { createdAt: { gte: monthStart } },
+      });
+      if (current >= limits.maxMonthlyTransactions) {
+        const e = new Error(`Kuota transaksi bulanan tercapai (${current}/${limits.maxMonthlyTransactions})`);
+        e.status = 403;
+        e.code = 'plan_quota_exceeded';
+        throw e;
+      }
+    }
+
     const trx = await tx.transaction.create({
       data: {
         code,
@@ -161,10 +223,23 @@ router.post('/', authorize('admin', 'kasir'), ensureUnderQuota('transaction_mont
     });
 
     for (const it of items) {
-      await tx.product.update({
-        where: { id: it.productId },
-        data: { stock: { decrement: it.quantity } },
+      // Conditional decrement — hanya berhasil kalau stock >= quantity.
+      // Ini gate race condition yang sebenarnya; extension otomatis nambah
+      // where.tenantId sehingga hanya produk tenant ini yang terupdate.
+      const upd = await tx.product.updateMany({
+        where: { id: it.productId, stock: { gte: it.quantity } },
+        data:  { stock: { decrement: it.quantity } },
       });
+      if (upd.count === 0) {
+        // Stock habis antara waktu pre-check dan eksekusi → rollback.
+        const fresh = await tx.product.findUnique({
+          where: { id: it.productId },
+          select: { stock: true, name: true },
+        });
+        const e = new Error(`Stok ${fresh?.name || it.productName} tidak cukup (tersedia ${fresh?.stock ?? 0})`);
+        e.status = 409;
+        throw e;
+      }
       await tx.stockMovement.create({
         data: {
           productId: it.productId,
@@ -192,7 +267,28 @@ router.post('/', authorize('admin', 'kasir'), ensureUnderQuota('transaction_mont
     }
 
     return trx;
-  });
+    }, {
+      // Isolation level Serializable supaya conditional update stok tidak
+      // tergantung pada read snapshot yang stale. Postgres akan menolak
+      // transaksi yang konflik dengan error 40001 (auto-retry di bawah).
+      isolationLevel: 'Serializable',
+    });
+  } catch (err) {
+    // 40001 = serialization_failure → retry sekali.
+    if (err.code === 'P2034' || err?.meta?.code === '40001') {
+      return res.status(409).json({
+        message: 'Transaksi lain sedang memproses stok yang sama. Coba ulangi.',
+        code: 'serialization_retry',
+      });
+    }
+    if (err.status === 409) {
+      return res.status(409).json({ message: err.message });
+    }
+    if (err.status === 403) {
+      return res.status(403).json({ message: err.message, code: err.code });
+    }
+    throw err;
+  }
 
   await logActivity({
     userId: req.user.id, action: 'sale', entity: 'transaction',

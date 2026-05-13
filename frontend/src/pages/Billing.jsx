@@ -5,6 +5,7 @@ import { Check, Clock, CreditCard, Sparkles, ExternalLink, ReceiptText } from 'l
 import api, { toastApiError } from '../lib/api';
 import { useAuth } from '../store/auth';
 import PageHeader from '../components/PageHeader';
+import { confirm as confirmDialog } from '../components/ConfirmDialog';
 import { formatRp } from '../lib/format';
 
 const IS_DEV = import.meta.env.DEV;
@@ -104,7 +105,12 @@ export default function Billing() {
   };
 
   const handleSimulatePaid = async (invoiceId) => {
-    if (!confirm('Tandai invoice ini sebagai PAID? (khusus mode dev)')) return;
+    if (!(await confirmDialog({
+      title: 'Simulate invoice PAID (dev only)?',
+      message: 'Invoice akan ditandai PAID dan subscription diaktifkan. Hanya tersedia di mode development.',
+      confirmLabel: 'Ya, mark PAID',
+      tone: 'warning',
+    }))) return;
     try {
       await api.post(`/billing/dev/simulate-paid/${invoiceId}`);
       toast.success('Invoice ditandai PAID');

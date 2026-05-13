@@ -1,12 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Plus, Minus, Trash2, ScanLine, ShoppingCart, Printer, Pause, Play, X, UserPlus, Award, UserX } from 'lucide-react';
+import {
+  Search, Plus, Minus, Trash2, ScanLine, ShoppingCart, Printer, Pause, Play,
+  X, UserPlus, Award, UserX, CreditCard, Wallet, QrCode, Smartphone,
+  Receipt, Sparkles,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
+import clsx from 'clsx';
 import api, { toastApiError } from '../lib/api';
 import { useCart } from '../store/cart';
 import { useAuth } from '../store/auth';
 import { formatRp } from '../lib/format';
 import Modal from '../components/Modal';
+import { confirm as confirmDialog } from '../components/ConfirmDialog';
 import ReceiptPrint, { printReceipt } from '../components/ReceiptPrint';
+
+const PAYMENT_OPTIONS = [
+  { value: 'CASH',     label: 'Tunai',    icon: Wallet },
+  { value: 'TRANSFER', label: 'Transfer', icon: Smartphone },
+  { value: 'QRIS',     label: 'QRIS',     icon: QrCode },
+  { value: 'CARD',     label: 'Kartu',    icon: CreditCard },
+];
 
 export default function Pos() {
   const tenant = useAuth((s) => s.tenant);
@@ -33,7 +46,7 @@ export default function Pos() {
   // Customer / loyalty
   const loyaltyOn = Boolean(tenant?.loyaltyEnabled);
   const redeemRate = tenant?.loyaltyRedeemRate || 1;
-  const [customer, setCustomer] = useState(null); // { id, name, phone, totalPoints }
+  const [customer, setCustomer] = useState(null);
   const [customerOpen, setCustomerOpen] = useState(false);
   const [customerQuery, setCustomerQuery] = useState('');
   const [customerResults, setCustomerResults] = useState([]);
@@ -65,11 +78,11 @@ export default function Pos() {
     }
   };
 
-  // Redeem value = poin * redeemRate (rupiah dikurangkan dari total)
   const redeemValue = pointsRedeemed * redeemRate;
   const totalAfterRedeem = Math.max(0, total() - redeemValue);
   const change = useMemo(
     () => Math.max(0, Number(paid || 0) - totalAfterRedeem),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [paid, items, discount, tax, pointsRedeemed, redeemRate]
   );
 
@@ -131,13 +144,21 @@ export default function Pos() {
     }
   };
 
-  const doDeleteHold = (hold) => {
-    if (!confirm(`Hapus transaksi tertahan "${hold.label}"?`)) return;
+  const doDeleteHold = async (hold) => {
+    const ok = await confirmDialog({
+      title: 'Hapus transaksi tertahan?',
+      message: `"${hold.label}" akan dihapus permanen dari perangkat ini.`,
+      confirmLabel: 'Hapus',
+      tone: 'danger',
+    });
+    if (!ok) return;
     deleteHold(hold.id);
     toast.success('Dihapus');
   };
 
   const checkout = async () => {
+    // Guard double-submit: kalau sudah paying, atau bayar kurang, abort.
+    if (paying) return;
     if (items.length === 0) return toast.error('Keranjang kosong');
     if (Number(paid) < totalAfterRedeem) return toast.error('Bayar kurang');
     setPaying(true);
@@ -159,11 +180,8 @@ export default function Pos() {
       setCustomer(null);
       setPointsRedeemed(0);
       load();
-
-      // Auto-print setelah 1 detik (user bisa dismiss dulu kalau mau)
-      setTimeout(() => {
-        printReceipt(tenant?.receiptPaper || '80mm');
-      }, 500);
+      // printReceipt dipanggil dari efek di dalam Modal (setelah DOM siap),
+      // bukan dari timeout buta. Lihat useEffect di bawah.
     } catch (err) {
       toastApiError(err, 'Gagal transaksi');
     } finally {
@@ -171,273 +189,444 @@ export default function Pos() {
     }
   };
 
+  // Print otomatis begitu struk sudah dirender. Pakai requestAnimationFrame
+  // dobel untuk memastikan layout sudah commit, baru kirim ke printer.
+  useEffect(() => {
+    if (!showReceipt || !lastTrx) return;
+    const id = requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        printReceipt(tenant?.receiptPaper || '80mm');
+      });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [showReceipt, lastTrx, tenant?.receiptPaper]);
+
+  const totalQty = items.reduce((s, i) => s + i.quantity, 0);
+
   return (
-    <div className="flex h-screen">
-      {/* Produk list */}
-      <div className="flex-1 flex flex-col bg-slate-50">
-        <div className="bg-white border-b border-slate-200 p-4 space-y-3">
+    <div className="flex h-[calc(100vh-3.5rem)] bg-surface-muted">
+      {/* ============== Produk list ============== */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Scan + search */}
+        <div className="bg-surface border-b border-line p-3 lg:p-4 space-y-2.5">
           <form onSubmit={scan} className="flex gap-2">
             <div className="relative flex-1">
-              <ScanLine size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <ScanLine size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-500" />
               <input
                 ref={barcodeRef}
                 value={barcode}
                 onChange={(e) => setBarcode(e.target.value)}
-                className="input pl-10"
-                placeholder="Scan / ketik barcode lalu Enter"
+                className="input pl-10 pr-16 text-base font-mono"
+                placeholder="Scan atau ketik barcode, lalu Enter"
                 autoFocus
               />
+              <span className="kbd absolute right-3 top-1/2 -translate-y-1/2">Enter</span>
             </div>
-            <button className="btn-primary">Tambah</button>
+            <button className="btn-primary">
+              <Plus size={16} /> Tambah
+            </button>
           </form>
           <div className="relative">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} className="input pl-9"
-              placeholder="Cari nama / SKU produk..." />
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              className="input pl-9"
+              placeholder="Cari nama atau SKU produk..."
+            />
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto p-4">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-            {products.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => add(p)}
-                className="card p-3 text-left hover:border-brand-500 hover:shadow-md transition"
-              >
-                <div className="aspect-square bg-slate-100 rounded-lg mb-2 flex items-center justify-center text-slate-400">
-                  <ShoppingCart size={28} />
-                </div>
-                <div className="font-medium text-sm line-clamp-2 min-h-[2.5rem]">{p.name}</div>
-                <div className="text-xs text-slate-500 mt-1">Stok: {p.stock} {p.unit}</div>
-                <div className="font-bold text-brand-700 mt-1">{formatRp(p.sellPrice)}</div>
-              </button>
-            ))}
+        {/* Product grid */}
+        <div className="flex-1 overflow-auto p-3 lg:p-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 lg:gap-3">
+            {products.map((p) => {
+              const inCart = items.find((i) => i.id === p.id);
+              const low = p.stock <= (p.minStock || 0) && p.minStock > 0;
+              return (
+                <button
+                  key={p.id}
+                  onClick={() => add(p)}
+                  className={clsx(
+                    'group relative card card-hover p-2.5 text-left transition-all',
+                    inCart && 'ring-2 ring-brand-500/60 border-brand-500/30',
+                    'active:scale-[0.98]'
+                  )}
+                >
+                  <div className="relative aspect-square bg-gradient-to-br from-surface-muted to-surface rounded-lg mb-2 flex items-center justify-center overflow-hidden">
+                    <ShoppingCart size={28} className="text-ink-faint/60 group-hover:text-brand-500 transition" />
+                    {inCart && (
+                      <div className="absolute top-1.5 right-1.5 min-w-[22px] h-5 px-1.5 rounded-full bg-brand-600 text-white text-[11px] font-bold flex items-center justify-center shadow-soft">
+                        {inCart.quantity}
+                      </div>
+                    )}
+                    {low && (
+                      <div className="absolute bottom-1 left-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/90 text-white font-semibold uppercase tracking-wide">
+                        Stok rendah
+                      </div>
+                    )}
+                  </div>
+                  <div className="font-medium text-sm line-clamp-2 min-h-[2.5rem] text-ink">{p.name}</div>
+                  <div className="flex items-center justify-between mt-1.5">
+                    <span className="text-[11px] text-ink-faint tnum">
+                      Stok: {p.stock} {p.unit}
+                    </span>
+                  </div>
+                  <div className="font-bold text-brand-700 dark:text-brand-300 mt-0.5 tnum">
+                    {formatRp(p.sellPrice)}
+                  </div>
+                </button>
+              );
+            })}
           </div>
           {products.length === 0 && (
-            <div className="text-center py-12 text-slate-400">Tidak ada produk</div>
+            <div className="text-center py-20 text-ink-faint">
+              <div className="w-16 h-16 rounded-2xl bg-surface mx-auto mb-3 flex items-center justify-center border border-line">
+                <Search size={24} />
+              </div>
+              <div className="text-sm">Tidak ada produk yang cocok</div>
+              <div className="text-xs mt-1">Coba kata kunci lain atau scan barcode</div>
+            </div>
           )}
         </div>
       </div>
 
-      {/* Cart panel */}
-      <div className="w-[420px] bg-white border-l border-slate-200 flex flex-col">
-        <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-          <h2 className="font-semibold text-slate-800">Keranjang ({items.length})</h2>
+      {/* ============== Cart panel ============== */}
+      <div className="w-full max-w-[440px] bg-surface border-l border-line flex flex-col">
+        <div className="p-4 border-b border-line flex items-center justify-between">
           <div className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-xl bg-brand-500/15 text-brand-700 dark:text-brand-300 flex items-center justify-center">
+              <ShoppingCart size={17} />
+            </div>
+            <div>
+              <h2 className="font-semibold text-ink tracking-tight leading-tight">Keranjang</h2>
+              <div className="text-xs text-ink-faint tnum">
+                {items.length} produk · {totalQty} item
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
             {holds.length > 0 && (
-              <button onClick={() => setHoldsOpen(true)}
-                className="text-xs px-2 py-1 rounded-full bg-amber-100 text-amber-800 hover:bg-amber-200 font-semibold flex items-center gap-1"
-                title="Lihat transaksi yang ditahan">
+              <button
+                onClick={() => setHoldsOpen(true)}
+                className="text-xs px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 font-semibold flex items-center gap-1.5 transition"
+                title="Lihat transaksi yang ditahan"
+              >
                 <Pause size={12} /> {holds.length} tertahan
               </button>
             )}
             {items.length > 0 && (
-              <button onClick={clear} className="text-xs text-red-600 hover:underline">Kosongkan</button>
+              <button
+                onClick={clear}
+                className="text-xs px-2 py-1.5 rounded-lg text-rose-600 hover:bg-rose-500/10 font-medium transition"
+                title="Kosongkan keranjang"
+              >
+                Bersihkan
+              </button>
             )}
           </div>
         </div>
 
+        {/* Cart items list */}
         <div className="flex-1 overflow-auto">
           {items.length === 0 && (
-            <div className="text-center py-16 text-slate-400">
-              <ShoppingCart size={40} className="mx-auto mb-2 opacity-40" />
-              <p className="text-sm">Keranjang kosong</p>
+            <div className="text-center py-16 px-6 text-ink-faint">
+              <div className="w-14 h-14 rounded-2xl bg-surface-muted mx-auto mb-3 flex items-center justify-center">
+                <ShoppingCart size={24} />
+              </div>
+              <p className="text-sm font-medium text-ink-muted">Keranjang kosong</p>
+              <p className="text-xs mt-1">Scan barcode atau klik produk untuk mulai.</p>
             </div>
           )}
           {items.map((i) => (
-            <div key={i.id} className="p-4 border-b border-slate-100 flex gap-3">
+            <div key={i.id} className="p-3.5 border-b border-line/70 flex gap-3 hover:bg-surface-muted/50 transition">
               <div className="flex-1 min-w-0">
-                <div className="font-medium text-sm line-clamp-1">{i.name}</div>
-                <div className="text-xs text-slate-500">{formatRp(i.sellPrice)} / {i.unit}</div>
-                <div className="flex items-center gap-2 mt-2">
-                  <button onClick={() => updateQty(i.id, i.quantity - 1)}
-                    className="w-7 h-7 rounded border flex items-center justify-center hover:bg-slate-50">
+                <div className="font-medium text-sm line-clamp-1 text-ink">{i.name}</div>
+                <div className="text-xs text-ink-muted tnum">
+                  {formatRp(i.sellPrice)} / {i.unit}
+                </div>
+                <div className="flex items-center gap-1.5 mt-2">
+                  <button
+                    onClick={() => updateQty(i.id, i.quantity - 1)}
+                    className="w-7 h-7 rounded-lg border border-line bg-surface hover:bg-surface-muted flex items-center justify-center text-ink-muted hover:text-ink transition"
+                  >
                     <Minus size={14} />
                   </button>
-                  <input value={i.quantity} onChange={(e) => updateQty(i.id, parseInt(e.target.value) || 1)}
-                    className="w-14 text-center border rounded py-1 text-sm" />
-                  <button onClick={() => updateQty(i.id, i.quantity + 1)}
-                    className="w-7 h-7 rounded border flex items-center justify-center hover:bg-slate-50">
+                  <input
+                    value={i.quantity}
+                    onChange={(e) => updateQty(i.id, parseInt(e.target.value) || 1)}
+                    className="w-14 text-center border border-line rounded-lg py-1 text-sm bg-surface tnum font-semibold"
+                  />
+                  <button
+                    onClick={() => updateQty(i.id, i.quantity + 1)}
+                    className="w-7 h-7 rounded-lg border border-line bg-surface hover:bg-surface-muted flex items-center justify-center text-ink-muted hover:text-ink transition"
+                  >
                     <Plus size={14} />
                   </button>
                 </div>
               </div>
-              <div className="text-right">
-                <div className="font-semibold">{formatRp(i.sellPrice * i.quantity)}</div>
-                <button onClick={() => removeItem(i.id)} className="text-red-500 hover:text-red-700 mt-2">
-                  <Trash2 size={16} />
+              <div className="flex flex-col items-end justify-between">
+                <div className="font-semibold tnum text-ink">{formatRp(i.sellPrice * i.quantity)}</div>
+                <button
+                  onClick={() => removeItem(i.id)}
+                  className="text-rose-500 hover:text-rose-600 p-1 rounded hover:bg-rose-500/10 transition"
+                >
+                  <Trash2 size={14} />
                 </button>
               </div>
             </div>
           ))}
         </div>
 
-        <div className="p-4 border-t border-slate-200 space-y-3 bg-slate-50">
+        {/* Cart footer — totals + pay */}
+        <div className="border-t border-line bg-surface-muted/60">
           {/* Customer picker */}
-          <div className="bg-white rounded-lg border border-slate-200 p-2">
-            {customer ? (
-              <div className="flex items-center gap-2">
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold truncate">{customer.name}</div>
-                  <div className="text-xs text-slate-500 flex items-center gap-2">
-                    <span className="font-mono">{customer.phone}</span>
-                    {loyaltyOn && (
-                      <span className="text-amber-700 flex items-center gap-1">
-                        <Award size={12} /> {customer.totalPoints} poin
-                      </span>
-                    )}
+          <div className="p-3 pb-0">
+            <div className="bg-surface rounded-xl border border-line p-2">
+              {customer ? (
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white text-xs font-bold flex items-center justify-center">
+                    {customer.name[0]?.toUpperCase()}
                   </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold truncate">{customer.name}</div>
+                    <div className="text-xs text-ink-muted flex items-center gap-2">
+                      <span className="font-mono">{customer.phone}</span>
+                      {loyaltyOn && (
+                        <span className="text-amber-600 dark:text-amber-400 flex items-center gap-0.5 font-semibold">
+                          <Award size={11} /> {customer.totalPoints}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    onClick={clearCustomer}
+                    className="p-1.5 hover:bg-surface-muted rounded text-ink-faint hover:text-rose-600 transition"
+                    title="Hapus pilihan"
+                  >
+                    <UserX size={14} />
+                  </button>
                 </div>
-                <button onClick={clearCustomer} className="p-1.5 hover:bg-slate-100 rounded text-slate-400 hover:text-red-600"
-                  title="Hapus pilihan">
-                  <UserX size={14} />
+              ) : (
+                <button
+                  onClick={() => setCustomerOpen(true)}
+                  className="w-full flex items-center gap-2 text-sm text-ink-muted hover:text-ink py-1.5 px-1 transition"
+                >
+                  <UserPlus size={14} /> Pilih Pelanggan (opsional)
                 </button>
-              </div>
-            ) : (
-              <button onClick={() => setCustomerOpen(true)}
-                className="w-full flex items-center gap-2 text-sm text-slate-500 hover:text-slate-700 py-1">
-                <UserPlus size={14} /> Pilih Pelanggan (opsional)
-              </button>
-            )}
+              )}
+            </div>
           </div>
 
-          <div className="flex justify-between text-sm">
-            <span>Subtotal</span>
-            <span>{formatRp(subtotal())}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <label className="label mb-0 text-xs flex-1">Diskon</label>
-            <input type="number" className="input w-32 text-right" value={discount}
-              onChange={(e) => setDiscount(Number(e.target.value) || 0)} />
-          </div>
-          <div className="flex items-center gap-2">
-            <label className="label mb-0 text-xs flex-1">Pajak</label>
-            <input type="number" className="input w-32 text-right" value={tax}
-              onChange={(e) => setTax(Number(e.target.value) || 0)} />
-          </div>
-
-          {/* Redeem poin */}
-          {loyaltyOn && customer && customer.totalPoints > 0 && (
-            <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded px-2 py-2">
-              <label className="label mb-0 text-xs flex-1 flex items-center gap-1 text-amber-800">
-                <Award size={12} /> Tukar Poin ({customer.totalPoints} tersedia)
-              </label>
-              <input type="number" className="input w-24 text-right" min="0"
-                max={Math.min(customer.totalPoints, Math.floor(total() / redeemRate))}
-                value={pointsRedeemed}
-                onChange={(e) => {
-                  const p = Math.max(0, Math.min(
-                    customer.totalPoints,
-                    Math.floor(total() / redeemRate),
-                    parseInt(e.target.value) || 0
-                  ));
-                  setPointsRedeemed(p);
-                }}
+          <div className="p-3 space-y-2.5">
+            <div className="flex justify-between text-sm text-ink-muted">
+              <span>Subtotal</span>
+              <span className="tnum">{formatRp(subtotal())}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-ink-muted flex-1">Diskon</label>
+              <input
+                type="number"
+                className="input w-32 text-right tnum"
+                value={discount}
+                onChange={(e) => setDiscount(Number(e.target.value) || 0)}
               />
             </div>
-          )}
-          {pointsRedeemed > 0 && (
-            <div className="flex justify-between text-sm text-amber-700">
-              <span>- Potongan Poin</span>
-              <span>-{formatRp(redeemValue)}</span>
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-ink-muted flex-1">Pajak</label>
+              <input
+                type="number"
+                className="input w-32 text-right tnum"
+                value={tax}
+                onChange={(e) => setTax(Number(e.target.value) || 0)}
+              />
             </div>
-          )}
 
-          <div className="flex justify-between text-lg font-bold border-t pt-2">
-            <span>Total</span>
-            <span className="text-brand-700">{formatRp(totalAfterRedeem)}</span>
-          </div>
-          <div>
-            <label className="label text-xs">Pembayaran</label>
-            <select className="input" value={paymentType} onChange={(e) => setPaymentType(e.target.value)}>
-              <option value="CASH">Tunai</option>
-              <option value="TRANSFER">Transfer</option>
-              <option value="QRIS">QRIS</option>
-              <option value="CARD">Kartu</option>
-            </select>
-          </div>
-          <div>
-            <label className="label text-xs">Bayar</label>
-            <input type="number" className="input text-right text-lg font-semibold" value={paid}
-              onChange={(e) => setPaid(e.target.value)} placeholder="0" />
-            <div className="flex gap-2 mt-2">
-              {[totalAfterRedeem, 50000, 100000, 200000].filter(v => v > 0).map((v, idx) => (
-                <button key={idx} type="button" onClick={() => setPaid(v)}
-                  className="flex-1 text-xs border rounded py-1 hover:bg-white">
-                  {formatRp(v)}
-                </button>
-              ))}
+            {/* Redeem poin */}
+            {loyaltyOn && customer && customer.totalPoints > 0 && (
+              <div className="flex items-center gap-2 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-2">
+                <label className="text-xs flex-1 flex items-center gap-1 text-amber-700 dark:text-amber-300 font-semibold">
+                  <Award size={12} /> Tukar Poin ({customer.totalPoints})
+                </label>
+                <input
+                  type="number"
+                  className="input w-24 text-right tnum"
+                  min="0"
+                  max={Math.min(customer.totalPoints, Math.floor(total() / redeemRate))}
+                  value={pointsRedeemed}
+                  onChange={(e) => {
+                    const p = Math.max(0, Math.min(
+                      customer.totalPoints,
+                      Math.floor(total() / redeemRate),
+                      parseInt(e.target.value) || 0
+                    ));
+                    setPointsRedeemed(p);
+                  }}
+                />
+              </div>
+            )}
+            {pointsRedeemed > 0 && (
+              <div className="flex justify-between text-sm text-amber-600 dark:text-amber-400 font-medium">
+                <span>Potongan Poin</span>
+                <span className="tnum">-{formatRp(redeemValue)}</span>
+              </div>
+            )}
+
+            {/* TOTAL hero */}
+            <div className="mt-2 p-3 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-glow">
+              <div className="flex items-center justify-between">
+                <span className="text-xs uppercase tracking-wider opacity-90">Total Tagihan</span>
+                <Receipt size={14} className="opacity-90" />
+              </div>
+              <div className="text-2xl font-bold tnum mt-0.5">{formatRp(totalAfterRedeem)}</div>
             </div>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span>Kembali</span>
-            <span className="font-semibold">{formatRp(change)}</span>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={() => {
-              if (items.length === 0) return toast.error('Keranjang kosong');
-              setHoldLabelOpen(true);
-            }} disabled={items.length === 0}
-              className="flex-shrink-0 btn-secondary text-amber-700 border-amber-300 hover:bg-amber-50 px-4">
-              <Pause size={16} /> Tahan
-            </button>
-            <button onClick={checkout} disabled={paying || items.length === 0}
-              className="btn-primary flex-1 text-base py-3">
-              {paying ? 'Memproses...' : 'Bayar & Cetak'}
-            </button>
+
+            {/* Payment method picker */}
+            <div>
+              <label className="text-xs text-ink-muted">Metode Pembayaran</label>
+              <div className="grid grid-cols-4 gap-1.5 mt-1.5">
+                {PAYMENT_OPTIONS.map((opt) => {
+                  const active = paymentType === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setPaymentType(opt.value)}
+                      className={clsx(
+                        'flex flex-col items-center justify-center gap-1 py-2 rounded-lg border text-[11px] font-medium transition',
+                        active
+                          ? 'bg-brand-500/15 border-brand-500/60 text-brand-700 dark:text-brand-300 shadow-soft'
+                          : 'bg-surface border-line text-ink-muted hover:text-ink hover:border-line-strong'
+                      )}
+                    >
+                      <opt.icon size={16} />
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Paid + quick amounts */}
+            <div>
+              <label className="text-xs text-ink-muted">Bayar</label>
+              <input
+                type="number"
+                className="input text-right text-lg font-bold tnum"
+                value={paid}
+                onChange={(e) => setPaid(e.target.value)}
+                placeholder="0"
+              />
+              <div className="flex gap-1.5 mt-1.5">
+                {[totalAfterRedeem, 50000, 100000, 200000].filter((v) => v > 0).map((v, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setPaid(v)}
+                    className="flex-1 text-[11px] font-semibold rounded-lg border border-line bg-surface py-1.5 hover:bg-brand-500/10 hover:border-brand-500/40 hover:text-brand-700 dark:hover:text-brand-300 transition tnum"
+                  >
+                    {formatRp(v)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-between text-sm pt-1">
+              <span className="text-ink-muted">Kembalian</span>
+              <span className={clsx(
+                'font-bold tnum',
+                change > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink'
+              )}>
+                {formatRp(change)}
+              </span>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                onClick={() => {
+                  if (items.length === 0) return toast.error('Keranjang kosong');
+                  setHoldLabelOpen(true);
+                }}
+                disabled={items.length === 0}
+                className="btn-secondary !border-amber-500/40 !bg-amber-500/10 !text-amber-700 dark:!text-amber-300 hover:!bg-amber-500/15 px-4"
+              >
+                <Pause size={16} /> Tahan
+              </button>
+              <button
+                onClick={checkout}
+                disabled={paying || items.length === 0 || Number(paid) < totalAfterRedeem}
+                className="btn-primary flex-1 text-base py-3"
+              >
+                {paying ? (
+                  <>
+                    <Sparkles size={16} className="animate-pulse" />
+                    Memproses...
+                  </>
+                ) : (
+                  <>
+                    <Printer size={16} /> Bayar & Cetak
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
+      {/* Modals tidak diubah banyak */}
       <Modal
         open={showReceipt}
         onClose={() => setShowReceipt(false)}
         title={`Struk ${lastTrx?.code}`}
-        footer={<>
-          <button onClick={() => setShowReceipt(false)} className="btn-secondary">Tutup</button>
-          <button onClick={() => printReceipt(tenant?.receiptPaper || '80mm')} className="btn-primary">
-            <Printer size={16} /> Cetak Ulang
-          </button>
-        </>}
+        footer={
+          <>
+            <button onClick={() => setShowReceipt(false)} className="btn-secondary">Tutup</button>
+            <button onClick={() => printReceipt(tenant?.receiptPaper || '80mm')} className="btn-primary">
+              <Printer size={16} /> Cetak Ulang
+            </button>
+          </>
+        }
       >
         {lastTrx && <ReceiptPrint trx={lastTrx} tenant={tenant} />}
       </Modal>
 
-      {/* Modal: label hold */}
       <Modal
         open={holdLabelOpen}
         onClose={() => setHoldLabelOpen(false)}
         title="Tahan Transaksi"
         size="sm"
-        footer={<>
-          <button onClick={() => setHoldLabelOpen(false)} className="btn-secondary">Batal</button>
-          <button onClick={() => doHold(holdLabel)} className="btn-primary">
-            <Pause size={14} /> Tahan
-          </button>
-        </>}
+        footer={
+          <>
+            <button onClick={() => setHoldLabelOpen(false)} className="btn-secondary">Batal</button>
+            <button onClick={() => doHold(holdLabel)} className="btn-primary">
+              <Pause size={14} /> Tahan
+            </button>
+          </>
+        }
       >
         <label className="label">Nama/Label (opsional)</label>
-        <input className="input" value={holdLabel} onChange={(e) => setHoldLabel(e.target.value)}
-          placeholder="Contoh: Meja 3, Pak Budi, ambil uang..." autoFocus
-          onKeyDown={(e) => { if (e.key === 'Enter') doHold(holdLabel); }} />
-        <p className="text-xs text-slate-500 mt-2">
-          Transaksi akan disimpan sementara di perangkat ini. {items.length} item dengan total {formatRp(total())} akan ditahan.
+        <input
+          className="input"
+          value={holdLabel}
+          onChange={(e) => setHoldLabel(e.target.value)}
+          placeholder="Contoh: Meja 3, Pak Budi, ambil uang..."
+          autoFocus
+          onKeyDown={(e) => { if (e.key === 'Enter') doHold(holdLabel); }}
+        />
+        <p className="text-xs text-ink-muted mt-2">
+          Disimpan sementara di perangkat ini. {items.length} item dengan total {formatRp(total())} akan ditahan.
         </p>
       </Modal>
 
-      {/* Modal: daftar transaksi yang ditahan */}
       <Modal
         open={holdsOpen}
         onClose={() => setHoldsOpen(false)}
         title={`Transaksi Tertahan (${holds.length})`}
         size="lg"
-        footer={
-          <button onClick={() => setHoldsOpen(false)} className="btn-secondary">Tutup</button>
-        }
+        footer={<button onClick={() => setHoldsOpen(false)} className="btn-secondary">Tutup</button>}
       >
         {holds.length === 0 ? (
-          <div className="text-center py-8 text-slate-400">Tidak ada transaksi yang ditahan</div>
+          <div className="text-center py-8 text-ink-faint">Tidak ada transaksi yang ditahan</div>
         ) : (
           <div className="space-y-2">
             {holds.map((h) => {
@@ -446,26 +635,29 @@ export default function Pos() {
               const totalQty = h.items.reduce((s, i) => s + i.quantity, 0);
               const heldTime = new Date(h.heldAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
               return (
-                <div key={h.id} className="border rounded-lg p-4 flex items-center gap-3 hover:bg-slate-50">
+                <div key={h.id} className="border border-line rounded-xl p-4 flex items-center gap-3 hover:bg-surface-muted/60 transition">
                   <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-slate-800">{h.label}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">
+                    <div className="font-semibold text-ink">{h.label}</div>
+                    <div className="text-xs text-ink-muted mt-0.5">
                       Ditahan jam {heldTime} · {h.items.length} produk, {totalQty} item
                     </div>
-                    <div className="text-sm text-slate-600 mt-1 truncate">
+                    <div className="text-sm text-ink-muted mt-1 truncate">
                       {h.items.slice(0, 3).map((i) => i.name).join(', ')}
                       {h.items.length > 3 && ` +${h.items.length - 3} lainnya`}
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="font-bold text-brand-700">{formatRp(tot)}</div>
+                    <div className="font-bold text-brand-700 dark:text-brand-300 tnum">{formatRp(tot)}</div>
                   </div>
                   <div className="flex gap-1">
-                    <button onClick={() => doResume(h.id)} className="btn-primary text-sm">
-                      <Play size={14} /> Lanjutkan
+                    <button onClick={() => doResume(h.id)} className="btn-primary btn-sm">
+                      <Play size={12} /> Lanjutkan
                     </button>
-                    <button onClick={() => doDeleteHold(h)}
-                      className="p-2 hover:bg-red-50 text-red-600 rounded" title="Hapus">
+                    <button
+                      onClick={() => doDeleteHold(h)}
+                      className="p-2 hover:bg-rose-500/10 text-rose-600 rounded-lg transition"
+                      title="Hapus"
+                    >
                       <X size={16} />
                     </button>
                   </div>
@@ -473,14 +665,14 @@ export default function Pos() {
               );
             })}
             {items.length > 0 && (
-              <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2 mt-3">
-                💡 Saat kamu klik <b>Lanjutkan</b>, keranjang aktif saat ini akan otomatis ditahan supaya tidak hilang.
+              <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5 mt-3">
+                💡 Saat klik <b>Lanjutkan</b>, keranjang aktif akan otomatis ditahan supaya tidak hilang.
               </div>
             )}
           </div>
         )}
       </Modal>
-      {/* Modal: customer picker */}
+
       <Modal
         open={customerOpen}
         onClose={() => setCustomerOpen(false)}
@@ -489,8 +681,14 @@ export default function Pos() {
         footer={
           <>
             <button onClick={() => setCustomerOpen(false)} className="btn-secondary">Batal</button>
-            <button onClick={() => { setQuickAdd({ name: '', phone: customerQuery }); setQuickAddOpen(true); setCustomerOpen(false); }}
-              className="btn-primary">
+            <button
+              onClick={() => {
+                setQuickAdd({ name: '', phone: customerQuery });
+                setQuickAddOpen(true);
+                setCustomerOpen(false);
+              }}
+              className="btn-primary"
+            >
               <UserPlus size={14} /> Tambah Baru
             </button>
           </>
@@ -498,27 +696,38 @@ export default function Pos() {
       >
         <div>
           <div className="relative mb-3">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input className="input pl-9" placeholder="Cari nama atau nomor HP..."
-              value={customerQuery} onChange={(e) => setCustomerQuery(e.target.value)} autoFocus />
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" />
+            <input
+              className="input pl-9"
+              placeholder="Cari nama atau nomor HP..."
+              value={customerQuery}
+              onChange={(e) => setCustomerQuery(e.target.value)}
+              autoFocus
+            />
           </div>
-          <div className="max-h-80 overflow-y-auto divide-y border rounded">
+          <div className="max-h-80 overflow-y-auto divide-y divide-line border border-line rounded-xl">
             {customerResults.length === 0 && (
-              <div className="text-center py-8 text-sm text-slate-400">
+              <div className="text-center py-8 text-sm text-ink-faint">
                 {customerQuery ? 'Tidak ditemukan. Klik "Tambah Baru" untuk daftarkan.' : 'Ketik untuk cari'}
               </div>
             )}
             {customerResults.map((c) => (
-              <button key={c.id} onClick={() => pickCustomer(c)}
-                className="w-full text-left p-3 hover:bg-brand-50 flex items-center gap-3">
+              <button
+                key={c.id}
+                onClick={() => pickCustomer(c)}
+                className="w-full text-left p-3 hover:bg-brand-500/5 flex items-center gap-3 transition"
+              >
+                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white text-sm font-bold flex items-center justify-center">
+                  {c.name[0]?.toUpperCase()}
+                </div>
                 <div className="flex-1 min-w-0">
-                  <div className="font-medium truncate">{c.name}</div>
-                  <div className="text-xs text-slate-500 font-mono">{c.phone}</div>
+                  <div className="font-medium truncate text-ink">{c.name}</div>
+                  <div className="text-xs text-ink-muted font-mono">{c.phone}</div>
                 </div>
                 {loyaltyOn && (
                   <div className="text-right">
-                    <div className="text-xs text-slate-400">poin</div>
-                    <div className="font-bold text-amber-700">{c.totalPoints}</div>
+                    <div className="text-xs text-ink-faint">poin</div>
+                    <div className="font-bold text-amber-600 dark:text-amber-400 tnum">{c.totalPoints}</div>
                   </div>
                 )}
               </button>
@@ -527,7 +736,6 @@ export default function Pos() {
         </div>
       </Modal>
 
-      {/* Modal: quick add customer */}
       <Modal
         open={quickAddOpen}
         onClose={() => setQuickAddOpen(false)}
@@ -543,16 +751,27 @@ export default function Pos() {
         <form onSubmit={submitQuickAdd} className="space-y-3">
           <div>
             <label className="label">Nama</label>
-            <input className="input" value={quickAdd.name}
-              onChange={(e) => setQuickAdd({ ...quickAdd, name: e.target.value })} required autoFocus />
+            <input
+              className="input"
+              value={quickAdd.name}
+              onChange={(e) => setQuickAdd({ ...quickAdd, name: e.target.value })}
+              required
+              autoFocus
+            />
           </div>
           <div>
             <label className="label">No HP</label>
-            <input className="input" value={quickAdd.phone}
+            <input
+              className="input"
+              value={quickAdd.phone}
               onChange={(e) => setQuickAdd({ ...quickAdd, phone: e.target.value })}
-              placeholder="08123456789" required />
+              placeholder="08123456789"
+              required
+            />
           </div>
-          <p className="text-xs text-slate-500">Untuk data lengkap (alamat, email) edit dari menu Pelanggan.</p>
+          <p className="text-xs text-ink-muted">
+            Untuk data lengkap (alamat, email) edit dari menu Pelanggan.
+          </p>
         </form>
       </Modal>
     </div>

@@ -4,6 +4,7 @@ import { Plus, Trash2, ArrowDownCircle, ArrowUpCircle, Wallet, TrendingUp, Trend
 import api, { toastApiError } from '../lib/api';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
+import { confirm as confirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../store/auth';
 import { formatRp, formatDate } from '../lib/format';
 
@@ -85,7 +86,12 @@ export default function CashFlow() {
   };
 
   const remove = async (entry) => {
-    if (!confirm(`Hapus kas ${entry.category} Rp${entry.amount.toLocaleString('id-ID')}?`)) return;
+    if (!(await confirmDialog({
+      title: 'Hapus entri kas?',
+      message: `${entry.type === 'IN' ? 'Kas masuk' : 'Kas keluar'} ${entry.category} senilai Rp ${entry.amount.toLocaleString('id-ID')}. Hanya bisa hapus entri yang dibuat hari ini.`,
+      confirmLabel: 'Hapus',
+      tone: 'danger',
+    }))) return;
     try {
       await api.delete(`/cashflow/${entry.id}`);
       toast.success('Dihapus');

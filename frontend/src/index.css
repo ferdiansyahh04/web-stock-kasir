@@ -2,58 +2,228 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer components {
-  .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition
-      disabled:opacity-50 disabled:cursor-not-allowed;
+/* =========================================================================
+   Design tokens — CSS custom properties (RGB tuples so Tailwind can compose
+   opacity via <alpha-value>). Ganti satu variabel di sini, ganti di semua
+   permukaan. Dark mode aktif via class="dark" pada <html>.
+   ========================================================================= */
+@layer base {
+  :root {
+    --surface:       255 255 255;   /* white */
+    --surface-muted: 248 250 252;   /* slate-50 */
+    --surface-elev:  255 255 255;
+
+    --ink:       15 23 42;          /* slate-900 */
+    --ink-muted: 71 85 105;         /* slate-600 */
+    --ink-faint: 148 163 184;       /* slate-400 */
+
+    --line:        226 232 240;     /* slate-200 */
+    --line-strong: 203 213 225;     /* slate-300 */
+
+    color-scheme: light;
   }
-  .btn-primary {
-    @apply btn bg-brand-700 text-white hover:bg-brand-800;
+
+  html.dark {
+    --surface:       11 19 32;      /* deep navy */
+    --surface-muted: 15 23 42;      /* slate-900 */
+    --surface-elev:  17 28 45;
+
+    --ink:       241 245 249;       /* slate-100 */
+    --ink-muted: 148 163 184;       /* slate-400 */
+    --ink-faint: 100 116 139;       /* slate-500 */
+
+    --line:        30 41 59;        /* slate-800 */
+    --line-strong: 51 65 85;        /* slate-700 */
+
+    color-scheme: dark;
   }
-  .btn-secondary {
-    @apply btn bg-white text-slate-700 border border-slate-300 hover:bg-slate-50;
+
+  html, body, #root { height: 100%; }
+
+  html {
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'ss01';
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
-  .btn-danger {
-    @apply btn bg-red-600 text-white hover:bg-red-700;
+
+  body {
+    @apply bg-surface-muted text-ink;
+    font-family: theme('fontFamily.sans');
   }
-  .input {
-    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm
-      focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent;
+
+  /* Scrollbar halus & konsisten cross-OS. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line-strong)) transparent;
   }
-  .label {
-    @apply block text-sm font-medium text-slate-700 mb-1;
-  }
-  .card {
-    @apply bg-white rounded-xl shadow-sm border border-slate-200;
-  }
-  .table-th {
-    @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-600 bg-slate-50;
-  }
-  .table-td {
-    @apply px-4 py-3 text-sm text-slate-700 border-t border-slate-100;
-  }
-  .badge {
-    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
-  }
+  *::-webkit-scrollbar        { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-track  { background: transparent; }
+  *::-webkit-scrollbar-thumb  { background: rgb(var(--line-strong) / 0.7); border-radius: 10px; border: 2px solid transparent; background-clip: content-box; }
+  *::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--ink-faint)); }
+
+  /* Hilangkan highlight tap default di mobile supaya terasa native. */
+  button, a { -webkit-tap-highlight-color: transparent; }
+
+  /* Angka dengan tabular numerals di dalam UI keuangan. */
+  .tnum { font-variant-numeric: tabular-nums; }
 }
 
-html, body, #root { height: 100%; }
+/* =========================================================================
+   Utility primitives (dipakai banyak halaman via kelas seperti .btn, .card).
+   Diubah agar seluruh layar terasa "naik kelas" tanpa mengubah markup.
+   ========================================================================= */
+@layer components {
+  /* ---------- Buttons ---------- */
+  .btn {
+    @apply relative inline-flex items-center justify-center gap-2
+           rounded-lg px-4 py-2 text-sm font-semibold tracking-tight
+           transition-all duration-150 ease-out
+           select-none whitespace-nowrap
+           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface
+           disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none
+           active:translate-y-px;
+  }
+  .btn-primary {
+    @apply btn text-white shadow-soft
+           bg-gradient-to-b from-brand-500 to-brand-700
+           hover:from-brand-500 hover:to-brand-800 hover:shadow-glow;
+  }
+  .btn-secondary {
+    @apply btn bg-surface text-ink border border-line
+           hover:bg-surface-muted hover:border-line-strong;
+  }
+  .btn-ghost {
+    @apply btn bg-transparent text-ink-muted hover:text-ink hover:bg-surface-muted;
+  }
+  .btn-danger {
+    @apply btn text-white shadow-soft
+           bg-gradient-to-b from-rose-500 to-rose-700
+           hover:from-rose-500 hover:to-rose-800;
+  }
+  .btn-sm { @apply px-3 py-1.5 text-xs; }
+  .btn-lg { @apply px-5 py-2.5 text-base; }
 
-/* ===================================================================
-   Thermal receipt printing.
-   Cara pakai:
-   - Render <ReceiptPrint trx={trx} tenant={tenant} /> di dalam modal.
-     Komponen akan dibungkus #receipt-print-area dengan kelas paper size.
-   - Di mode normal (screen): receipt tampak dalam modal dengan lebar tetap.
-   - Di mode print (@media print): semua body hidden kecuali #receipt-print-area.
-   - OS dialog print akan pakai @page size yang di-set.
-   =================================================================== */
+  /* ---------- Inputs ---------- */
+  .input {
+    @apply w-full rounded-lg border border-line bg-surface
+           px-3 py-2 text-sm text-ink placeholder:text-ink-faint
+           shadow-[0_1px_0_rgba(15,23,42,0.02)]
+           transition-all
+           focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15
+           disabled:bg-surface-muted disabled:cursor-not-allowed;
+  }
+  .label {
+    @apply block text-xs font-semibold uppercase tracking-wide text-ink-muted mb-1.5;
+  }
 
+  /* ---------- Surface cards ---------- */
+  .card {
+    @apply bg-surface rounded-xl border border-line shadow-card
+           transition-shadow;
+  }
+  .card-hover {
+    @apply hover:shadow-lift hover:border-line-strong;
+  }
+  .card-gradient {
+    @apply card relative overflow-hidden;
+  }
+  .card-gradient::before {
+    content: '';
+    @apply absolute inset-x-0 -top-20 h-40 bg-mesh-brand opacity-40 pointer-events-none;
+  }
+
+  /* ---------- Data table ---------- */
+  .table-th {
+    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider
+           text-ink-muted bg-surface-muted border-b border-line;
+  }
+  .table-td {
+    @apply px-4 py-3 text-sm text-ink/90 border-t border-line/70;
+  }
+  tr.hoverable:hover .table-td {
+    @apply bg-surface-muted/60;
+  }
+
+  /* ---------- Badges ---------- */
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5
+           text-[11px] font-semibold tracking-wide uppercase;
+  }
+  .badge-brand   { @apply badge bg-brand-500/10 text-brand-700 dark:text-brand-300; }
+  .badge-success { @apply badge bg-emerald-500/10 text-emerald-700 dark:text-emerald-300; }
+  .badge-warn    { @apply badge bg-amber-500/10 text-amber-700 dark:text-amber-300; }
+  .badge-danger  { @apply badge bg-rose-500/10 text-rose-700 dark:text-rose-300; }
+  .badge-muted   { @apply badge bg-surface-muted text-ink-muted border border-line; }
+
+  /* ---------- Kbd ---------- */
+  .kbd {
+    @apply inline-flex items-center justify-center min-w-[1.5rem] h-5 px-1.5
+           rounded border border-line bg-surface-muted
+           text-[10px] font-mono text-ink-muted shadow-[inset_0_-1px_0_rgba(15,23,42,0.05)];
+  }
+
+  /* ---------- Skeleton ---------- */
+  .skeleton {
+    @apply rounded-md bg-gradient-to-r from-line via-line-strong to-line
+           bg-[length:400px_100%] animate-shimmer;
+  }
+
+  /* ---------- Section header divider ---------- */
+  .section-title {
+    @apply flex items-center gap-2 text-[11px] font-semibold tracking-[0.12em]
+           uppercase text-ink-faint;
+  }
+
+  /* ---------- Nav link ---------- */
+  .nav-link {
+    @apply relative flex items-center gap-3 px-3 py-2 rounded-lg
+           text-sm font-medium text-slate-300/90
+           transition-colors;
+  }
+  .nav-link:hover {
+    @apply text-white bg-white/5;
+  }
+  .nav-link.is-active {
+    @apply text-white bg-white/10 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)];
+  }
+  .nav-link.is-active::before {
+    content: '';
+    @apply absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 rounded-r
+           bg-gradient-to-b from-brand-400 to-brand-600;
+  }
+  .nav-link.is-active svg { color: rgb(103 232 249); }
+}
+
+/* =========================================================================
+   Auth hero background (login / signup / suspended).
+   Dipisah agar reusable.
+   ========================================================================= */
+.auth-hero {
+  background:
+    radial-gradient(1200px 600px at -10% -10%, rgba(20,184,166,0.35) 0, transparent 55%),
+    radial-gradient(900px 500px at 110% 20%, rgba(45,212,191,0.22) 0, transparent 55%),
+    radial-gradient(700px 450px at 40% 110%, rgba(6,182,212,0.22) 0, transparent 55%),
+    #05121f;
+}
+.auth-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(ellipse at center, rgba(0,0,0,0.8), transparent 70%);
+  pointer-events: none;
+}
+
+/* =========================================================================
+   Thermal receipt printing — tidak diubah kecuali warna ink-safe.
+   ========================================================================= */
 .receipt-paper {
   font-family: 'Courier New', 'Consolas', 'Menlo', monospace;
   color: #000;
   background: #fff;
-  /* Di layar: tampilkan sesuai lebar paper dalam pixel approximation */
   padding: 8px;
   margin: 0 auto;
 }
@@ -68,7 +238,6 @@ html, body, #root { height: 100%; }
 .receipt-hr     { border-top: 1px dashed #000; margin: 4px 0; }
 
 .receipt-item        { margin-bottom: 2px; }
-.receipt-item-name   { }
 .receipt-item-line   { display: flex; justify-content: space-between; }
 
 .receipt-totals      { }
@@ -79,37 +248,68 @@ html, body, #root { height: 100%; }
 .receipt-branding    { text-align: center; margin-top: 4px; font-size: 0.75em; color: #666; font-style: italic; border-top: 1px dotted #999; padding-top: 2px; }
 
 @media print {
-  /* Hilangkan semua kecuali area receipt */
-  body * {
-    visibility: hidden;
-  }
+  body * { visibility: hidden; }
   #receipt-print-area,
-  #receipt-print-area * {
-    visibility: visible;
-  }
+  #receipt-print-area * { visibility: visible; }
   #receipt-print-area {
     position: absolute;
-    left: 0;
-    top: 0;
+    left: 0; top: 0;
     width: 100%;
     padding: 0;
     margin: 0;
   }
-
-  /* Set paper size sesuai kertas thermal.
-     58mm roll biasanya printable 48mm; 80mm roll printable 72mm.
-     OS driver akan adapt ke lebar fisik sebenarnya. */
-  @page {
-    size: 80mm auto;
-    margin: 0;
-  }
+  @page { size: 80mm auto; margin: 0; }
   .receipt-58 { width: 58mm !important; font-size: 10pt !important; }
   .receipt-80 { width: 80mm !important; font-size: 11pt !important; }
-
-  /* Hilangkan shadow, border radius, bg-color yang mengganggu */
   .receipt-paper {
     box-shadow: none !important;
     border-radius: 0 !important;
     padding: 2mm !important;
   }
+}
+
+/* =========================================================================
+   Dark-mode compatibility overrides.
+   Banyak halaman lawas pakai warna slate hardcoded (misal `text-slate-500`,
+   `bg-slate-50`). Supaya dark mode tidak merusak tampilan mereka, kita
+   remap kelas slate yang paling umum ke nilai yang sesuai dark palette.
+   Kelas yang sengaja dipertahankan gelap (mis. sidebar `bg-slate-900`,
+   `bg-slate-950`) kita biarkan — mereka tetap konsisten di kedua mode.
+   ========================================================================= */
+html.dark {
+  /* Text shades */
+  .text-slate-400 { color: rgb(148 163 184); }
+  .text-slate-500 { color: rgb(148 163 184); }
+  .text-slate-600 { color: rgb(203 213 225); }
+  .text-slate-700 { color: rgb(226 232 240); }
+  .text-slate-800 { color: rgb(241 245 249); }
+
+  /* Surface shades — light grays become deep-ink */
+  .bg-white                { background-color: rgb(var(--surface)); }
+  .bg-slate-50             { background-color: rgb(var(--surface-muted)); }
+  .bg-slate-100            { background-color: rgb(var(--surface-muted)); }
+  .hover\:bg-slate-50:hover   { background-color: rgba(148,163,184,0.08); }
+  .hover\:bg-slate-100:hover  { background-color: rgba(148,163,184,0.1); }
+
+  /* Borders */
+  .border-slate-100 { border-color: rgb(var(--line)); }
+  .border-slate-200 { border-color: rgb(var(--line)); }
+  .border-slate-300 { border-color: rgb(var(--line-strong)); }
+  .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: rgb(var(--line)); }
+
+  /* Soft tints that should invert */
+  .bg-slate-100.text-slate-500,
+  .bg-slate-100.text-slate-700 { background-color: rgba(148,163,184,0.12); color: rgb(203 213 225); }
+
+  /* Status badges tint — brighten on dark bg */
+  .bg-emerald-100 { background-color: rgba(16,185,129,0.15); }
+  .text-emerald-700 { color: rgb(110 231 183); }
+  .bg-amber-100 { background-color: rgba(245,158,11,0.15); }
+  .text-amber-700, .text-amber-800 { color: rgb(252 211 77); }
+  .bg-red-100 { background-color: rgba(244,63,94,0.15); }
+  .text-red-600, .text-red-700 { color: rgb(251 113 133); }
+  .bg-blue-100 { background-color: rgba(59,130,246,0.15); }
+  .text-blue-700 { color: rgb(147 197 253); }
+  .bg-brand-50 { background-color: rgba(20,184,166,0.12); }
+  .text-brand-700, .text-brand-800 { color: rgb(94 234 212); }
 }

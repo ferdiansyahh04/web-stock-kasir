@@ -9,6 +9,7 @@
 
 import { rawPrisma } from '../lib/prisma.js';
 import { getPlanLimits } from '../lib/planLimits.js';
+import { startOfMonth } from '../lib/time.js';
 
 async function getTenantPlan(tenantId) {
   const tenant = await rawPrisma.tenant.findUnique({
@@ -68,11 +69,8 @@ export function ensureUnderQuota(resource) {
       } else if (resource === 'transaction_monthly') {
         limit = limits.maxMonthlyTransactions;
         if (limit == null) return next();
-        const monthStart = new Date();
-        monthStart.setDate(1);
-        monthStart.setHours(0, 0, 0, 0);
         current = await rawPrisma.transaction.count({
-          where: { tenantId: req.tenantId, createdAt: { gte: monthStart } },
+          where: { tenantId: req.tenantId, createdAt: { gte: startOfMonth() } },
         });
       }
 

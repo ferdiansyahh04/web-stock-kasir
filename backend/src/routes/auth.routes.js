@@ -57,7 +57,7 @@ router.post('/login', loginLimiter, asyncHandler(async (req, res) => {
       tenantSlug: tenant.slug,
     },
     process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '8h' }
+    { expiresIn: process.env.JWT_EXPIRES_IN || '12h' }
   );
 
   await rawPrisma.user.update({

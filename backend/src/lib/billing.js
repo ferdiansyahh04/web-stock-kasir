@@ -2,6 +2,7 @@
 // maupun webhook publik. Idempotent: aman dipanggil berulang.
 
 import { rawPrisma } from './prisma.js';
+import { invalidateTenant } from './tenantCache.js';
 
 /**
  * Tandai invoice PAID, aktifkan/extend subscription, bump Tenant.plan.
@@ -28,7 +29,7 @@ export async function activateSubscriptionFromInvoice({ invoice, paymentType, pa
 
   const now = paidAt || new Date();
 
-  return rawPrisma.$transaction(async (tx) => {
+  const result = await rawPrisma.$transaction(async (tx) => {
     // 1. Invoice → PAID
     const updatedInvoice = await tx.invoice.update({
       where: { id: invoice.id },
@@ -80,4 +81,9 @@ export async function activateSubscriptionFromInvoice({ invoice, paymentType, pa
 
     return updatedInvoice;
   });
+
+  // Setelah transaksi commit, hapus entry cache supaya request berikutnya
+  // membaca plan/status terbaru dari DB.
+  invalidateTenant(invoice.tenantId);
+  return result;
 }

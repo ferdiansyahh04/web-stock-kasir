@@ -5,6 +5,7 @@ import api, { toastApiError } from '../lib/api';
 import { useAuth } from '../store/auth';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
+import { confirm as confirmDialog } from '../components/ConfirmDialog';
 import { formatRp, formatDate } from '../lib/format';
 
 const empty = { name: '', phone: '', email: '', address: '', notes: '' };
@@ -61,7 +62,12 @@ export default function Customers() {
   };
 
   const remove = async (c) => {
-    if (!confirm(`Nonaktifkan pelanggan ${c.name}?`)) return;
+    if (!(await confirmDialog({
+      title: `Nonaktifkan pelanggan ${c.name}?`,
+      message: 'Pelanggan akan disembunyikan tapi riwayat transaksi tetap ada.',
+      confirmLabel: 'Nonaktifkan',
+      tone: 'danger',
+    }))) return;
     try {
       await api.delete(`/customers/${c.id}`);
       toast.success('Pelanggan dinonaktifkan');

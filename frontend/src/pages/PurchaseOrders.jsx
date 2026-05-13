@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import api, { toastApiError } from '../lib/api';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
+import { confirm as confirmDialog } from '../components/ConfirmDialog';
 import { formatDate, formatRp } from '../lib/format';
 
 export default function PurchaseOrders() {
@@ -60,7 +61,12 @@ export default function PurchaseOrders() {
   };
 
   const receive = async (po) => {
-    if (!confirm(`Terima barang PO ${po.code}?`)) return;
+    if (!(await confirmDialog({
+      title: `Terima PO ${po.code}?`,
+      message: 'Stok barang akan otomatis bertambah dan status PO diset RECEIVED. Tidak bisa di-undo.',
+      confirmLabel: 'Ya, terima barang',
+      tone: 'primary',
+    }))) return;
     try {
       await api.post(`/purchases/${po.id}/receive`);
       toast.success('Stok diperbarui');

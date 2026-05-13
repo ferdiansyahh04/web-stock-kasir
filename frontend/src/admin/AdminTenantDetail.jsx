@@ -5,6 +5,7 @@ import { ArrowLeft, Pause, Play, Clock, Package2, ArrowUpCircle } from 'lucide-r
 import platformApi from '../lib/platformApi';
 import { formatRp, formatDate } from '../lib/format';
 import { toastApiError } from '../lib/toastError';
+import { confirm as confirmDialog } from '../components/ConfirmDialog';
 
 const STATUS_BADGE = {
   TRIAL: 'bg-amber-100 text-amber-700',
@@ -130,8 +131,13 @@ export default function AdminTenantDetail() {
 
             {tenant.status !== 'SUSPENDED' ? (
               <button disabled={working}
-                onClick={() => {
-                  if (!confirm(`Suspend tenant ${tenant.name}? Operasi tulis akan diblokir.`)) return;
+                onClick={async () => {
+                  if (!(await confirmDialog({
+                    title: `Suspend ${tenant.name}?`,
+                    message: 'Operasi tulis (simpan/edit) dari tenant ini akan langsung diblokir. Tenant masih bisa login untuk upgrade.',
+                    confirmLabel: 'Ya, suspend',
+                    tone: 'danger',
+                  }))) return;
                   act(() => platformApi.post(`/platform/tenants/${id}/suspend`), 'Tenant di-suspend');
                 }}
                 className="w-full btn-secondary text-sm text-red-700 hover:bg-red-50 border-red-300">

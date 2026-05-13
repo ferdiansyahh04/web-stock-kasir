@@ -16,6 +16,8 @@ import prisma from '../lib/prisma.js';
 import { authorize } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { logActivity } from '../lib/logger.js';
+import { startOfDay, endOfDay } from '../lib/time.js';
+import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 
 const router = Router();
 
@@ -28,7 +30,7 @@ const schema = z.object({
 
 // GET list dengan filter
 router.get('/', asyncHandler(async (req, res) => {
-  const { from, to, type, q, limit } = req.query;
+  const { from, to, type, q } = req.query;
   const where = {};
   if (from || to) {
     where.createdAt = {};
@@ -46,13 +48,21 @@ router.get('/', asyncHandler(async (req, res) => {
   // Kasir hanya lihat entri miliknya sendiri
   if (req.user.role === 'kasir') where.userId = req.user.id;
 
-  const list = await prisma.cashFlow.findMany({
-    where,
-    include: { user: { select: { id: true, name: true, username: true } } },
-    orderBy: { createdAt: 'desc' },
-    take: limit ? parseInt(limit, 10) : 200,
-  });
-  res.json(list);
+  const { page, pageSize, skip, take } = parsePagination(req, { pageSize: 100, max: 500 });
+  const [rows, total] = await Promise.all([
+    prisma.cashFlow.findMany({
+      where,
+      include: { user: { select: { id: true, name: true, username: true } } },
+      orderBy: { createdAt: 'desc' },
+      skip, take,
+    }),
+    prisma.cashFlow.count({ where }),
+  ]);
+
+  if (!req.query.page && !req.query.pageSize && !req.query.paginated) {
+    return res.json(rows);
+  }
+  res.json(paginatedResponse({ rows, total, page, pageSize }));
 }));
 
 // GET summary (agregasi harian untuk card dashboard)
@@ -64,10 +74,8 @@ router.get('/summary', asyncHandler(async (req, res) => {
     if (from) where.createdAt.gte = new Date(String(from));
     if (to) where.createdAt.lte = new Date(String(to));
   } else {
-    // default: hari ini
-    const start = new Date(); start.setHours(0, 0, 0, 0);
-    const end = new Date(); end.setHours(23, 59, 59, 999);
-    where.createdAt = { gte: start, lte: end };
+    // default: hari ini di zona APP_TIMEZONE
+    where.createdAt = { gte: startOfDay(), lte: endOfDay() };
   }
 
   const rows = await prisma.cashFlow.findMany({ where, select: { type: true, amount: true } });
@@ -113,7 +121,7 @@ router.delete('/:id', authorize('admin'), asyncHandler(async (req, res) => {
   const entry = await prisma.cashFlow.findFirst({ where: { id } });
   if (!entry) return res.status(404).json({ message: 'Entri tidak ditemukan' });
 
-  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const start = startOfDay();
   if (entry.createdAt < start) {
     return res.status(403).json({
       message: 'Hanya bisa hapus entri kas yang dibuat hari ini. Riwayat lama terkunci demi audit.',

@@ -74,7 +74,7 @@ router.post('/', authorize('admin', 'gudang'), asyncHandler(async (req, res) => 
   res.status(201).json(po);
 }));
 
-// Terima barang -> stok bertambah
+// Terima barang -> stok bertambah (atomic, double-receive guarded)
 router.post('/:id/receive', authorize('admin', 'gudang'), asyncHandler(async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const po = await prisma.purchaseOrder.findUnique({
@@ -84,30 +84,45 @@ router.post('/:id/receive', authorize('admin', 'gudang'), asyncHandler(async (re
   if (!po) return res.status(404).json({ message: 'PO tidak ditemukan' });
   if (po.status !== 'PENDING') return res.status(400).json({ message: 'PO sudah diproses' });
 
-  const ops = [];
-  for (const it of po.items) {
-    ops.push(prisma.product.update({
-      where: { id: it.productId },
-      data: { stock: { increment: it.quantity } },
-    }));
-    ops.push(prisma.stockMovement.create({
-      data: {
-        productId: it.productId,
-        type: 'PURCHASE',
-        quantity: it.quantity,
-        note: `Penerimaan ${po.code}`,
-        refType: 'purchase_order',
-        refId: po.id,
-        userId: req.user.id,
-      },
-    }));
-  }
-  ops.push(prisma.purchaseOrder.update({
-    where: { id },
-    data: { status: 'RECEIVED', receivedAt: new Date() },
-  }));
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Conditional update status PENDING → RECEIVED. Kalau count=0 berarti
+      // PO sudah diterima / dibatalkan oleh request lain sebelum kita.
+      const claim = await tx.purchaseOrder.updateMany({
+        where: { id, status: 'PENDING' },
+        data:  { status: 'RECEIVED', receivedAt: new Date() },
+      });
+      if (claim.count === 0) {
+        const e = new Error('PO sudah diproses');
+        e.status = 409;
+        throw e;
+      }
 
-  await prisma.$transaction(ops);
+      for (const it of po.items) {
+        await tx.product.update({
+          where: { id: it.productId },
+          data:  { stock: { increment: it.quantity } },
+        });
+        await tx.stockMovement.create({
+          data: {
+            productId: it.productId,
+            type: 'PURCHASE',
+            quantity: it.quantity,
+            note: `Penerimaan ${po.code}`,
+            refType: 'purchase_order',
+            refId: po.id,
+            userId: req.user.id,
+          },
+        });
+      }
+    }, { isolationLevel: 'Serializable' });
+  } catch (err) {
+    if (err.status === 409) return res.status(409).json({ message: err.message });
+    if (err.code === 'P2034' || err?.meta?.code === '40001') {
+      return res.status(409).json({ message: 'Bentrok dengan operasi lain, coba ulangi', code: 'serialization_retry' });
+    }
+    throw err;
+  }
 
   await logActivity({
     userId: req.user.id, action: 'receive_po', entity: 'purchase_order',
