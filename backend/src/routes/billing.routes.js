@@ -120,7 +120,7 @@ router.post('/checkout', authorize('admin'), asyncHandler(async (req, res) => {
       expiresAt,
     });
   } catch (err) {
-    console.error('[billing] provider.createInvoice gagal:', err.message, err.raw);
+    req.log.error({ err, raw: err.raw }, '[billing] provider.createInvoice gagal');
     return res.status(502).json({
       message: 'Gagal membuat invoice di payment gateway',
       detail: err.message,

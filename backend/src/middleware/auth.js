@@ -1,6 +1,8 @@
 import jwt from 'jsonwebtoken';
 import { rawPrisma } from '../lib/prisma.js';
 import { runWithTenantContext } from '../lib/tenantContext.js';
+import { getTenantById } from '../lib/tenantCache.js';
+import { setUploadsCookie } from './uploadGuard.js';
 
 // authenticate: verifikasi JWT + pasang tenant context (AsyncLocalStorage)
 // Semua handler berikutnya di-wrap dalam ALS sehingga Prisma extension
@@ -25,6 +27,15 @@ export function authenticate(req, res, next) {
   req.user = payload;
   req.tenantId = payload.tenantId;
   req.tenantSlug = payload.tenantSlug;
+
+  // SEC4: refresh uploads cookie sliding-expiration. Setiap request authed
+  // akan reset cookie expiry ke 12 jam. Hindari spawn cookie kalau Cookie
+  // header sudah punya nilai valid yang masih lama (>1 jam) — jaga agar
+  // tidak setiap GET kirim Set-Cookie. Heuristik sederhana: kalau cookie
+  // ada di request, skip. Kalau tidak ada, set baru.
+  if (!req.headers.cookie || !/(^|;\s*)uploads-tk=/.test(req.headers.cookie)) {
+    setUploadsCookie(res, { tenantId: payload.tenantId, userId: payload.id });
+  }
 
   // Bungkus sisa pipeline dalam tenant context.
   runWithTenantContext(
@@ -89,20 +100,25 @@ export async function ensureActiveUser(req, res, next) {
 
 // Blok write untuk tenant yang SUSPENDED atau TRIAL expired.
 // Harus dipasang SETELAH authenticate.
+//
+// L6: Pakai getTenantById() yg in-memory cache (TTL 60 dtk) supaya tidak
+// hit DB tiap write. Cache otomatis di-invalidate saat:
+//   - Platform admin suspend/reactivate/extend trial/update plan
+//   - Webhook payment activate subscription
+//   - Tenant update sendiri lewat /api/tenant
+// Konsekuensi: window 60 detik suspend tetap bisa write — acceptable
+// karena platform admin manual sudah panggil invalidateTenant().
 export async function enforceTenantStatus(req, res, next) {
   const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
   if (!isWrite) return next();
 
-  const tenant = await rawPrisma.tenant.findUnique({
-    where: { id: req.tenantId },
-    select: { status: true, trialEndsAt: true },
-  });
+  const tenant = await getTenantById(req.tenantId);
   if (!tenant) return res.status(403).json({ message: 'Tenant tidak ditemukan', code: 'tenant_missing' });
 
   if (tenant.status === 'CANCELLED' || tenant.status === 'SUSPENDED') {
     return res.status(403).json({ message: 'Akses toko dibekukan', code: 'tenant_suspended' });
   }
-  if (tenant.status === 'TRIAL' && tenant.trialEndsAt && tenant.trialEndsAt < new Date()) {
+  if (tenant.status === 'TRIAL' && tenant.trialEndsAt && new Date(tenant.trialEndsAt) < new Date()) {
     return res.status(403).json({ message: 'Masa trial sudah habis', code: 'trial_expired' });
   }
   next();

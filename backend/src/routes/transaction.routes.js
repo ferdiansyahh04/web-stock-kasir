@@ -7,6 +7,8 @@ import { asyncHandler } from '../middleware/error.js';
 import { logActivity } from '../lib/logger.js';
 import { ensureUnderQuota } from '../middleware/planGate.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
+import { startOfMonth } from '../lib/time.js';
+import { getPlanLimits } from '../lib/planLimits.js';
 
 const router = Router();
 
@@ -59,8 +61,20 @@ router.get('/', asyncHandler(async (req, res) => {
 }));
 
 router.get('/:id', asyncHandler(async (req, res) => {
-  const t = await prisma.transaction.findUnique({
-    where: { id: parseInt(req.params.id, 10) },
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isFinite(id)) {
+    return res.status(400).json({ message: 'ID transaksi tidak valid' });
+  }
+
+  // L4: Konsisten dengan list endpoint — kasir hanya boleh akses transaksi
+  // miliknya sendiri. Kalau policy berubah ke "kasir lihat semua transaksi
+  // toko", relax di list endpoint juga. Untuk sekarang strict di kedua sisi.
+  // Tenant isolation tetap di-handle extension Prisma (where.tenantId).
+  const where = { id };
+  if (req.user.role === 'kasir') where.userId = req.user.id;
+
+  const t = await prisma.transaction.findFirst({
+    where,
     include: {
       user: { select: { id: true, name: true, username: true } },
       customer: { select: { id: true, name: true, phone: true, totalPoints: true } },
@@ -95,8 +109,50 @@ const trxSchema = z.object({
 // Jika .count === 0 berarti stok sudah tidak cukup → throw → rollback seluruh
 // transaksi. Validasi awal di luar transaksi hanya untuk error message cepat,
 // NEGARA BENARNYA dicek di dalam transaksi.
+//
+// IDEMPOTENCY:
+//   Client wajib kirim header `Idempotency-Key: <uuid>` (frontend
+//   meng-generate sekali per checkout-event). Kalau request sama di-retry
+//   karena network glitch, server me-return response sebelumnya tanpa
+//   eksekusi ulang → mencegah double-charge / stok minus dua kali.
+//
+//   Implementasi:
+//     1. INSERT row IdempotencyKey di awal $transaction. Kalau key duplikat
+//        (P2002), fast-path: balikan response yg tersimpan.
+//     2. Setelah trx commit, UPDATE responseJson dengan hasil final.
+//
+//   Window: row > 24 jam bisa dihapus (cron). Tidak di-implement di Sprint 1.
 router.post('/', checkoutLimiter, authorize('admin', 'kasir'), ensureUnderQuota('transaction_monthly'), asyncHandler(async (req, res) => {
   const data = trxSchema.parse(req.body);
+
+  // Idempotency-Key: header opsional sekarang, tapi sangat dianjurkan (frontend
+  // sudah kirim). Format UUID v4 atau 16-128 karakter alfanumerik+strip.
+  const idempotencyKey = String(req.headers['idempotency-key'] || '').trim();
+  if (idempotencyKey && !/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey)) {
+    return res.status(400).json({ message: 'Idempotency-Key tidak valid' });
+  }
+
+  // Fast-path: kalau key sudah pernah diproses, balikan response yang dulu.
+  // Pakai findFirst + extension auto-tenant injection (composite-key shorthand
+  // `tenantId_scope_key` tidak kompatibel dengan findFirst, jadi pakai shape
+  // biasa — hasil tetap unik karena (tenantId, scope, key) adalah PK).
+  if (idempotencyKey) {
+    const existing = await prisma.idempotencyKey.findFirst({
+      where: { scope: 'transaction', key: idempotencyKey },
+    });
+    if (existing && existing.transactionId) {
+      const stored = existing.responseJson;
+      // responseJson kosong = request masih in-flight (race antara dua retry
+      // yang datang sangat dekat). Suruh client tunggu / retry lebih lambat.
+      if (!stored || Object.keys(stored).length === 0) {
+        return res.status(409).json({
+          message: 'Transaksi dengan key ini masih diproses, coba lagi sebentar',
+          code: 'idempotency_in_flight',
+        });
+      }
+      return res.status(201).json(stored);
+    }
+  }
 
   // Ambil snapshot produk untuk bangun payload items (harga, nama, cost).
   // Pengecekan stok di sini HANYA untuk feedback awal — sumber kebenaran ada
@@ -128,7 +184,7 @@ router.post('/', checkoutLimiter, authorize('admin', 'kasir'), ensureUnderQuota(
   // Ambil tenant settings via rawPrisma (Tenant bukan tenant-scoped di extension)
   const tenant = await rawPrisma.tenant.findUnique({
     where: { id: req.tenantId },
-    select: { loyaltyEnabled: true, loyaltyEarnRate: true, loyaltyRedeemRate: true },
+    select: { loyaltyEnabled: true, loyaltyEarnRate: true, loyaltyRedeemRate: true, plan: true },
   });
   const loyaltyOn = Boolean(tenant?.loyaltyEnabled);
 
@@ -141,7 +197,7 @@ router.post('/', checkoutLimiter, authorize('admin', 'kasir'), ensureUnderQuota(
     if (!customer) return res.status(400).json({ message: 'Pelanggan tidak ditemukan' });
     if (!customer.isActive) return res.status(400).json({ message: 'Pelanggan tidak aktif' });
 
-    // Validate pointsRedeemed
+    // Validate pointsRedeemed (sumber kebenaran tetap di atomic update di dalam $transaction)
     if (data.pointsRedeemed > 0) {
       if (!loyaltyOn) return res.status(400).json({ message: 'Loyalty belum diaktifkan' });
       if (data.pointsRedeemed > customer.totalPoints) {
@@ -161,20 +217,20 @@ router.post('/', checkoutLimiter, authorize('admin', 'kasir'), ensureUnderQuota(
   if (data.paid < total) return res.status(400).json({ message: `Pembayaran kurang (${data.paid} < ${total})` });
   const change = data.paid - total;
 
-  // Earn points = floor(total / earnRate). Hanya kalau loyalty on & ada customer.
+  // Earn points dihitung dari subtotal SEBELUM diskon/redeem-value.
+  // Alasan: menghukum loyalty user yang aktif redeem itu anti-pattern;
+  // praktik industri (Starbucks, KopKen, dll) earn dari nominal belanja
+  // sebelum potongan poin. Diskon non-poin tetap mengurangi base earn supaya
+  // promo besar tidak farm poin gratisan.
   let pointsEarned = 0;
   if (loyaltyOn && customer && tenant.loyaltyEarnRate > 0) {
-    pointsEarned = Math.floor(total / tenant.loyaltyEarnRate);
+    const earnBase = Math.max(0, subtotal - data.discount);
+    pointsEarned = Math.floor(earnBase / tenant.loyaltyEarnRate);
   }
 
   // Re-check kuota bulanan di dalam transaksi untuk mengurangi race window.
   // (middleware sudah cek di luar, tapi antara cek dan create ada gap.)
-  const plan = await rawPrisma.tenant.findUnique({
-    where: { id: req.tenantId },
-    select: { plan: true },
-  });
-  const { getPlanLimits } = await import('../lib/planLimits.js');
-  const limits = getPlanLimits(plan?.plan);
+  const limits = getPlanLimits(tenant?.plan);
 
   const code = 'TRX-' + Date.now();
 
@@ -183,19 +239,41 @@ router.post('/', checkoutLimiter, authorize('admin', 'kasir'), ensureUnderQuota(
   let created;
   try {
     created = await prisma.$transaction(async (tx) => {
-    // Re-check kuota di dalam transaksi. Race window tetap ada tapi jauh lebih
-    // kecil (eksekusi DB saja, tanpa HTTP roundtrip).
+    // Re-check kuota di dalam transaksi. Pakai startOfMonth() yg timezone-aware
+    // (Asia/Jakarta) supaya konsisten dengan planGate middleware.
     if (limits.maxMonthlyTransactions != null) {
-      const monthStart = new Date();
-      monthStart.setDate(1);
-      monthStart.setHours(0, 0, 0, 0);
       const current = await tx.transaction.count({
-        where: { createdAt: { gte: monthStart } },
+        where: { createdAt: { gte: startOfMonth() } },
       });
       if (current >= limits.maxMonthlyTransactions) {
         const e = new Error(`Kuota transaksi bulanan tercapai (${current}/${limits.maxMonthlyTransactions})`);
         e.status = 403;
         e.code = 'plan_quota_exceeded';
+        throw e;
+      }
+    }
+
+    // Reserve idempotency key di dalam transaksi. Kalau ada race antara dua
+    // retry yang datang bersamaan, P2002 akan rollback request kedua → yang
+    // pertama menang. Kosongkan responseJson dulu, isi setelah commit.
+    if (idempotencyKey) {
+      try {
+        await tx.idempotencyKey.create({
+          data: {
+            key: idempotencyKey,
+            userId: req.user.id,
+            scope: 'transaction',
+            // tenantId di-inject otomatis oleh extension
+          },
+        });
+      } catch (e) {
+        if (e.code === 'P2002') {
+          // Request kembar — biarkan transaksi rollback. Handler luar akan
+          // re-fetch responseJson dan return ke client.
+          const dup = new Error('idempotency_duplicate');
+          dup.code = 'IDEMP_DUP';
+          throw dup;
+        }
         throw e;
       }
     }
@@ -259,17 +337,40 @@ router.post('/', checkoutLimiter, authorize('admin', 'kasir'), ensureUnderQuota(
       });
     }
 
-    // Update customer: points & spending
+    // Update customer: points & spending.
+    // Untuk REDEEM, pakai conditional updateMany supaya saldo poin tidak
+    // boleh jadi negatif — kalau dua kasir redeem bersamaan, hanya yang
+    // pertama yang lolos:
+    //   updateMany({ where: { id, totalPoints >= pointsRedeemed }, ... })
+    // Kalau .count === 0 → poin sudah dipakai duluan → rollback.
     if (customer) {
-      await tx.customer.update({
-        where: { id: customer.id },
-        data: {
-          totalPoints: { increment: pointsEarned - pointsRedeemed },
-          totalSpending: { increment: total },
-          transactionCount: { increment: 1 },
-          lastTransactionAt: new Date(),
-        },
-      });
+      const netPoints = pointsEarned - pointsRedeemed;
+      if (pointsRedeemed > 0) {
+        const updRes = await tx.customer.updateMany({
+          where: { id: customer.id, totalPoints: { gte: pointsRedeemed } },
+          data: {
+            totalPoints: { increment: netPoints },
+            totalSpending: { increment: total },
+            transactionCount: { increment: 1 },
+            lastTransactionAt: new Date(),
+          },
+        });
+        if (updRes.count === 0) {
+          const e = new Error(`Poin pelanggan tidak cukup (sudah dipakai transaksi lain)`);
+          e.status = 409;
+          throw e;
+        }
+      } else {
+        await tx.customer.update({
+          where: { id: customer.id },
+          data: {
+            totalPoints: { increment: netPoints },
+            totalSpending: { increment: total },
+            transactionCount: { increment: 1 },
+            lastTransactionAt: new Date(),
+          },
+        });
+      }
     }
 
     return trx;
@@ -280,7 +381,21 @@ router.post('/', checkoutLimiter, authorize('admin', 'kasir'), ensureUnderQuota(
       isolationLevel: 'Serializable',
     });
   } catch (err) {
-    // 40001 = serialization_failure → retry sekali.
+    // Idempotency duplicate (key sudah dipakai di request lain yang sukses).
+    if (err.code === 'IDEMP_DUP') {
+      const existing = await prisma.idempotencyKey.findFirst({
+        where: { scope: 'transaction', key: idempotencyKey },
+      });
+      const stored = existing?.responseJson;
+      if (stored && Object.keys(stored).length > 0) {
+        return res.status(201).json(stored);
+      }
+      return res.status(409).json({
+        message: 'Transaksi dengan key ini masih diproses, coba lagi sebentar',
+        code: 'idempotency_in_flight',
+      });
+    }
+    // 40001 = serialization_failure → minta client retry.
     if (err.code === 'P2034' || err?.meta?.code === '40001') {
       return res.status(409).json({
         message: 'Transaksi lain sedang memproses stok yang sama. Coba ulangi.',
@@ -312,10 +427,24 @@ router.post('/', checkoutLimiter, authorize('admin', 'kasir'), ensureUnderQuota(
     });
   }
 
-  res.status(201).json({
+  const responsePayload = {
     ...created,
     customer: customerFinal,
-  });
+  };
+
+  // Persist response ke idempotency row supaya retry berikutnya bisa
+  // re-serve hasil tanpa eksekusi. Best-effort: kalau gagal, transaksi
+  // sudah commit, kerugian terbesar = retry akan kena 409 in_flight (bukan
+  // double-charge), jadi acceptable. Pakai updateMany supaya extension
+  // bisa auto-inject tenantId tanpa konflik dengan composite-key shorthand.
+  if (idempotencyKey) {
+    prisma.idempotencyKey.updateMany({
+      where: { scope: 'transaction', key: idempotencyKey },
+      data: { transactionId: created.id, responseJson: responsePayload },
+    }).catch((e) => req.log.warn({ err: e }, '[idempotency] gagal simpan response'));
+  }
+
+  res.status(201).json(responsePayload);
 }));
 
 export default router;

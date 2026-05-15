@@ -1,3 +1,11 @@
+/* SEC14: Self-host Inter font (variable). Sebelumnya dimuat dari
+   https://rsms.me/inter/inter.css — supply chain risk kalau CDN ke-hijack.
+   @fontsource-variable/inter ship file woff2 lewat npm; bundler embed ke
+   /assets/. Ukuran ~120KB single woff2 vs CSS+font dari rsms.
+   Subset: 'standard' (Latin extended) — cukup untuk bahasa Indonesia.
+   PENTING: @import wajib paling atas (sebelum @tailwind) per CSS spec. */
+@import '@fontsource-variable/inter';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

@@ -30,8 +30,16 @@ services:
       - NODE_ENV=production
       - PORT=4000
       - DATABASE_URL=postgresql://${POSTGRES_USER:-kasir}:${POSTGRES_PASSWORD:-kasir-pass-aman}@postgres:5432/${POSTGRES_DB:-kasir}?schema=public
-      - JWT_SECRET=${JWT_SECRET:-ganti-secret-minimal-32-karakter-ya}
-      - JWT_EXPIRES_IN=8h
+      # JWT_SECRET WAJIB di-set di .env (JWT_SECRET=<32+ random hex>).
+      # Tidak ada default supaya backend fail-fast kalau env lupa di-set —
+      # menghindari risiko semua tenant pakai secret yang sama.
+      # Generate: openssl rand -hex 32
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET wajib di-set di .env, generate via: openssl rand -hex 32}
+      # SEC6: access token pendek (15 menit). Refresh token long-lived
+      # (httpOnly cookie, default 30 hari, lihat REFRESH_TOKEN_TTL_DAYS).
+      - JWT_EXPIRES_IN=15m
+      - REFRESH_TOKEN_TTL_DAYS=${REFRESH_TOKEN_TTL_DAYS:-30}
+      - REFRESH_GRACE_SEC=${REFRESH_GRACE_SEC:-60}
       - CORS_ORIGIN=${CORS_ORIGIN:-http://localhost:8080}
       - BCRYPT_ROUNDS=10
       - TRIAL_DAYS=${TRIAL_DAYS:-14}

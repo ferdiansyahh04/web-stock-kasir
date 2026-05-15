@@ -5,6 +5,8 @@
 // Webhook auth: header `x-callback-token` harus sama dengan
 // XENDIT_WEBHOOK_TOKEN yang di-set di dashboard Xendit.
 
+import { logger } from '../log.js';
+
 const XENDIT_API = 'https://api.xendit.co';
 
 function authHeader() {
@@ -84,7 +86,11 @@ export function verifyWebhookSignature(req) {
   const got = req.get('x-callback-token') || '';
   if (!expected) {
     if (process.env.NODE_ENV === 'production') return false;
-    console.warn('[xendit] XENDIT_WEBHOOK_TOKEN kosong — webhook tidak diverifikasi (dev mode)');
+    // Dev only: log sekali sebagai warning supaya tidak banjir per-webhook.
+    if (!verifyWebhookSignature._warned) {
+      verifyWebhookSignature._warned = true;
+      logger.warn('[xendit] XENDIT_WEBHOOK_TOKEN kosong — webhook tidak diverifikasi (dev mode)');
+    }
     return true;
   }
   if (!got) return false;

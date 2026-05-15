@@ -10,9 +10,9 @@
     <meta name="description" content="Posiva — Smart POS untuk toko Anda. Kasir, stok, dan laporan dalam satu aplikasi." />
     <title>Posiva — Smart POS</title>
 
-    <!-- Inter variable font: ringan (1 file, 8 axes), cocok untuk UI data-heavy -->
-    <link rel="preconnect" href="https://rsms.me/" crossorigin />
-    <link rel="stylesheet" href="https://rsms.me/inter/inter.css" />
+    <!-- Inter variable font: di-self-host via @fontsource-variable/inter
+         (di-import di src/index.css) supaya tidak ada dependency CDN
+         eksternal yang bisa di-hijack. -->
 
     <!-- Set theme sebelum React mount supaya tidak ada flash. -->
     <script>

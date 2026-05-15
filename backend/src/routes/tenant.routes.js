@@ -14,6 +14,7 @@ import { invalidateTenant } from '../lib/tenantCache.js';
 import { logActivity } from '../lib/logger.js';
 import { getPlanLimits } from '../lib/planLimits.js';
 import { startOfMonth } from '../lib/time.js';
+import { validateImageUpload } from '../lib/imageDetect.js';
 
 const router = Router();
 
@@ -146,6 +147,11 @@ router.post('/qris-image',
     if (!req.file) return res.status(400).json({ message: 'File tidak ada (field: file)' });
     if (!ACCEPTED_IMAGE_MIME.has(req.file.mimetype)) {
       return res.status(400).json({ message: 'Format gambar tidak didukung (jpeg/png/webp/gif)' });
+    }
+    // SEC13: validasi magic bytes — header mimetype tidak dipercaya.
+    const sig = validateImageUpload(req.file.buffer, req.file.mimetype);
+    if (!sig.ok) {
+      return res.status(400).json({ message: sig.reason });
     }
 
     const tenant = await rawPrisma.tenant.findUnique({

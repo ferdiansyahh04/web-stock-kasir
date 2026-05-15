@@ -23,6 +23,9 @@ backend/prisma/dev.db*
 *.tar.gz
 *.backup-*
 
+# Local deploy scratch (scripts piped to remote, etc.)
+.deploy-tmp/
+
 # IDE / OS
 .DS_Store
 .vscode/

@@ -3,18 +3,14 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import './index.css';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
+import { bootstrapAuth } from './lib/api';
 
 // Code-split: AdminApp hanya di-fetch saat user benar-benar berada di
 // subdomain admin. App utama juga lazy supaya initial chunk tetap kecil.
-//
-// Kalau nanti mau di-split lebih jauh, halaman individual (Reports, Billing,
-// PurchaseOrders) bisa dipecah di App.jsx dengan React.lazy() per route.
 const App      = lazy(() => import('./App.jsx'));
 const AdminApp = lazy(() => import('./admin/AdminApp.jsx'));
 
-// Pilih aplikasi berdasarkan subdomain:
-//   admin.<APP_BASE_DOMAIN>  → AdminApp (super-admin console)
-//   selain itu               → App (tenant SaaS)
 function pickApp() {
   const host = window.location.hostname.toLowerCase();
   const baseDomain = (import.meta.env.VITE_APP_BASE_DOMAIN || '').toLowerCase();
@@ -39,12 +35,22 @@ function AppFallback() {
   );
 }
 
+// SEC6: bootstrap auth (tukar refresh cookie → access token) sebelum render.
+// Tidak block render — tampilkan loading skeleton selama bootstrap. Setelah
+// selesai, isBootstrapping=false dan ProtectedRoute decide redirect/render.
+//
+// Catatan: Promise ini intentionally fire-and-forget di module top level.
+// React state mengurusi sisanya via useAuth.
+bootstrapAuth();
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
-      <Suspense fallback={<AppFallback />}>
-        <Root />
-      </Suspense>
+      <ErrorBoundary name="App">
+        <Suspense fallback={<AppFallback />}>
+          <Root />
+        </Suspense>
+      </ErrorBoundary>
       <Toaster
         position="top-right"
         gutter={10}

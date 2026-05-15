@@ -25,6 +25,7 @@ const TENANT_SCOPED_MODELS = new Set([
   'ActivityLog',
   'CashFlow',
   'Customer',
+  'IdempotencyKey',
 ]);
 
 const INJECT_WHERE = new Set([

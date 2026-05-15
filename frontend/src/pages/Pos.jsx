@@ -172,6 +172,16 @@ export default function Pos() {
 
     setPaying(true);
     try {
+      // Idempotency-Key: stabil per checkout-event. Kalau request gagal /
+      // network glitch, retry dengan key yg sama → backend tahu ini duplicate
+      // dan tidak proses dua kali. UUID v4 (crypto.randomUUID) tersedia di
+      // semua browser modern + Node 18+; fallback timestamp+random untuk
+      // browser sangat lawas (kasir laptop kentang).
+      const idempotencyKey = (
+        (typeof crypto !== 'undefined' && crypto.randomUUID && crypto.randomUUID()) ||
+        `trx-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
+      );
+
       const { data } = await api.post('/transactions', {
         items: items.map((i) => ({ productId: i.id, quantity: i.quantity })),
         discount: Number(discount) || 0,
@@ -182,6 +192,8 @@ export default function Pos() {
         note: note || null,
         customerId: customer?.id || null,
         pointsRedeemed: pointsRedeemed || 0,
+      }, {
+        headers: { 'Idempotency-Key': idempotencyKey },
       });
       setLastTrx(data);
       setShowReceipt(true);

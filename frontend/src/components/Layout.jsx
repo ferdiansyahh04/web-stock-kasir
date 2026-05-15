@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useEffect, useState } from 'react';
 import api from '../lib/api';
 import { useAuth } from '../store/auth';
+import { logout as doLogout } from '../lib/logout';
 import { useTheme } from '../store/theme';
 import {
   LayoutDashboard, ShoppingCart, Package, Layers, Boxes, Truck, FileText,
@@ -110,7 +111,7 @@ function getTrialBanner(tenant) {
 }
 
 export default function Layout() {
-  const { user, tenant, setTenant, logout } = useAuth();
+  const { user, tenant, setTenant } = useAuth();
   const { theme, toggle } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -127,7 +128,10 @@ export default function Layout() {
   // Tutup mobile drawer saat pindah halaman.
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
-  const handleLogout = () => { logout(); navigate('/login'); };
+  const handleLogout = async () => {
+    await doLogout();
+    navigate('/login');
+  };
 
   const banner = getTrialBanner(tenant);
   const bannerClass = {

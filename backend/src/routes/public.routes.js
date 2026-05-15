@@ -10,6 +10,7 @@ import { logActivity } from '../lib/logger.js';
 import { getPaymentProvider } from '../lib/payments/index.js';
 import { activateSubscriptionFromInvoice } from '../lib/billing.js';
 import { invalidateTenant } from '../lib/tenantCache.js';
+import { validatePassword } from '../lib/passwordPolicy.js';
 
 const router = Router();
 
@@ -58,7 +59,9 @@ const signupSchema = z.object({
   slug: z.string().min(3).max(40),
   ownerName: z.string().min(2).max(100),
   username: z.string().min(3).max(30).regex(/^[a-zA-Z0-9_]+$/, 'Username hanya huruf/angka/garis bawah'),
-  password: z.string().min(6).max(72),
+  // Policy detail (huruf+angka, banned passwords) divalidasi di handler.
+  // Schema cuma enforce panjang dasar supaya error message ramah.
+  password: z.string().min(8, 'Password minimal 8 karakter').max(72),
   contactEmail: z.string().email().optional().nullable(),
   contactPhone: z.string().min(6).max(20).optional().nullable(),
   // Honeypot anti-bot fields. Bot biasanya auto-fill semua input.
@@ -102,11 +105,11 @@ router.post('/signup', signupLimiter, asyncHandler(async (req, res) => {
   // Anti-bot check: honeypot + timing.
   // Balik 400 generic supaya bot tidak belajar alasan penolakan.
   if (data.website) {
-    console.warn('[signup] rejected: honeypot filled', { ip: req.ip });
+    req.log.warn({ ip: req.ip }, '[signup] rejected: honeypot filled');
     return res.status(400).json({ message: 'Data tidak valid' });
   }
   if (data.formStartedAt && Date.now() - data.formStartedAt < 2000) {
-    console.warn('[signup] rejected: too fast', { ip: req.ip, delta: Date.now() - data.formStartedAt });
+    req.log.warn({ ip: req.ip, delta: Date.now() - data.formStartedAt }, '[signup] rejected: too fast');
     return res.status(400).json({ message: 'Data tidak valid' });
   }
 
@@ -115,6 +118,12 @@ router.post('/signup', signupLimiter, asyncHandler(async (req, res) => {
   }
   if (isReservedSlug(slug)) {
     return res.status(400).json({ message: 'Kode toko ini dicadangkan, pilih yang lain' });
+  }
+
+  // SEC7: validasi policy password (huruf+angka, ban list, tidak == username).
+  const policy = validatePassword(data.password, { username: data.username });
+  if (!policy.ok) {
+    return res.status(400).json({ message: policy.reason, code: 'weak_password' });
   }
 
   const existing = await rawPrisma.tenant.findUnique({ where: { slug } });
@@ -210,12 +219,35 @@ router.post('/signup', signupLimiter, asyncHandler(async (req, res) => {
 // Billing webhook (publik, signature-verified).
 // Mount: POST /api/public/billing/webhook/:provider
 // Xendit akan POST ke sini dengan header x-callback-token.
+//
+// SEC11: Optional IP allowlist via env. Set XENDIT_ALLOWED_IPS=ip1,ip2,...
+// untuk mengeksplisitkan IP webhook resmi Xendit. Kalau env kosong, IP check
+// di-skip (acceptable: signature sudah handle authn). Daftar IP Xendit ada
+// di docs mereka — update ketika berubah.
 // =====================================================================
+function parseAllowedIps(env) {
+  return new Set(
+    String(env || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+  );
+}
+
 router.post('/billing/webhook/:provider', asyncHandler(async (req, res) => {
   const provider = getPaymentProvider(req.params.provider);
 
+  // IP allowlist (opsional). Pakai dengan hati-hati di belakang multi-hop CDN —
+  // pastikan trust proxy benar supaya req.ip = origin sebenarnya, bukan CDN.
+  const allowKey = `${String(req.params.provider).toUpperCase()}_ALLOWED_IPS`;
+  const allowed = parseAllowedIps(process.env[allowKey]);
+  if (allowed.size > 0 && !allowed.has(req.ip)) {
+    req.log.warn({ provider: provider.name, ip: req.ip }, '[webhook] IP not allowlisted');
+    return res.status(403).json({ message: 'IP tidak diizinkan' });
+  }
+
   if (!provider.verifyWebhookSignature(req)) {
-    console.warn('[webhook] signature invalid', { provider: provider.name, ip: req.ip });
+    req.log.warn({ provider: provider.name, ip: req.ip }, '[webhook] signature invalid');
     return res.status(401).json({ message: 'Signature tidak valid' });
   }
 
@@ -232,7 +264,7 @@ router.post('/billing/webhook/:provider', asyncHandler(async (req, res) => {
   });
 
   if (!invoice) {
-    console.warn('[webhook] invoice tidak ditemukan', parsed);
+    req.log.warn({ parsed }, '[webhook] invoice tidak ditemukan');
     // Balas 200 supaya Xendit tidak retry terus untuk invoice yang memang
     // tidak ada di sistem kita (misal test kirim manual dari dashboard).
     return res.status(200).json({ message: 'Invoice tidak ditemukan, diabaikan' });
@@ -240,7 +272,7 @@ router.post('/billing/webhook/:provider', asyncHandler(async (req, res) => {
 
   // Sanity check jumlah kalau provider kasih.
   if (parsed.amount && parsed.amount !== invoice.amount) {
-    console.warn('[webhook] jumlah berbeda', { invoice: invoice.amount, gotten: parsed.amount });
+    req.log.warn({ invoice: invoice.amount, gotten: parsed.amount }, '[webhook] jumlah berbeda');
   }
 
   if (parsed.status === 'PAID') {

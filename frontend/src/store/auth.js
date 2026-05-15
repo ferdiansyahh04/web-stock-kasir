@@ -1,23 +1,45 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { persist, createJSONStorage } from 'zustand/middleware';
+
+// SEC6 + SEC12 — Auth store split:
+//   - `token` (access JWT) → IN-MEMORY ONLY. Tidak persisted ke storage.
+//     Hilang saat reload tab → `bootstrapAuth()` panggil /auth/refresh untuk
+//     dapat access token baru dari refresh token cookie httpOnly.
+//   - `user` + `tenant` → persisted di localStorage supaya tidak ada flash
+//     login screen saat reload (UX). Ini bukan rahasia (cuma display data),
+//     dan kalau di-tamper, server tetap source-of-truth via cookie.
+//
+// Kalau attacker punya XSS (worst case), mereka bisa baca access token di
+// memori dan exfil — tapi token cuma valid 15 menit, dan mereka tidak bisa
+// dapat refresh token (httpOnly).
+
+const _state = (set) => ({
+  token: null,
+  user: null,
+  tenant: null,
+  isBootstrapping: true, // true sampai bootstrapAuth() selesai
+
+  setAccessToken: (token) => set({ token }),
+  login: (token, user, tenant) => set({ token, user, tenant: tenant || null }),
+  setUser: (user) => set({ user }),
+  setTenant: (tenant) => set({ tenant }),
+  finishBootstrap: () => set({ isBootstrapping: false }),
+  // logout reset state — actual revoke RT dilakukan caller via api.post('/auth/logout').
+  reset: () => set({ token: null, user: null, tenant: null }),
+});
 
 export const useAuth = create(
-  persist(
-    (set) => ({
-      token: null,
-      user: null,
-      tenant: null, // { id, slug, name, status, plan, trialEndsAt, limits, usage }
-      login: (token, user, tenant) => set({ token, user, tenant: tenant || null }),
-      setUser: (user) => set({ user }),
-      setTenant: (tenant) => set({ tenant }),
-      logout: () => set({ token: null, user: null, tenant: null }),
-    }),
-    { name: 'auth-storage' }
-  )
+  persist(_state, {
+    name: 'auth-storage',
+    storage: createJSONStorage(() => localStorage),
+    // PENTING: token tidak di-persist. Hanya user + tenant.
+    partialize: (state) => ({ user: state.user, tenant: state.tenant }),
+  })
 );
 
-// Helper: cek apakah fitur tertentu diizinkan di plan saat ini.
-// Default aman: kalau tenant/limits belum ada, return false.
+// =============================================================================
+// Helpers feature/quota — sama dengan implementasi lama, tetap dieksport.
+// =============================================================================
 export function canUseFeature(tenant, feature) {
   return tenant?.limits?.[feature] === true;
 }

@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 
 // Halaman yang kecil & selalu dipakai di boot (login flow) → import langsung.
 import Login from './pages/Login.jsx';
@@ -36,66 +37,75 @@ function PageFallback() {
   );
 }
 
-function L(Component) {
-  return <Suspense fallback={<PageFallback />}><Component /></Suspense>;
+// F9: Helper untuk wrap route element dengan Suspense + ErrorBoundary.
+// Boundary di-scope per-route supaya crash di Reports tidak blank seluruh app —
+// sidebar & layout tetap bisa di-pakai untuk navigasi.
+function L(Component, name) {
+  return (
+    <ErrorBoundary name={name || Component.displayName || Component.name}>
+      <Suspense fallback={<PageFallback />}>
+        <Component />
+      </Suspense>
+    </ErrorBoundary>
+  );
 }
 
 export default function App() {
   return (
     <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route path="/signup" element={<Signup />} />
-      <Route path="/suspended" element={<Suspended />} />
+      <Route path="/login" element={<ErrorBoundary name="Login"><Login /></ErrorBoundary>} />
+      <Route path="/signup" element={<ErrorBoundary name="Signup"><Signup /></ErrorBoundary>} />
+      <Route path="/suspended" element={<ErrorBoundary name="Suspended"><Suspended /></ErrorBoundary>} />
       <Route path="/t/:slug" element={<Navigate to="/login" replace />} />
 
       <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/dashboard" element={L(Dashboard)} />
-        <Route path="/change-password" element={L(ChangePassword)} />
+        <Route path="/dashboard" element={L(Dashboard, 'Dashboard')} />
+        <Route path="/change-password" element={L(ChangePassword, 'Ganti Password')} />
 
         <Route path="/pos" element={
-          <ProtectedRoute roles={['admin', 'kasir']}>{L(Pos)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin', 'kasir']}>{L(Pos, 'POS')}</ProtectedRoute>
         } />
         <Route path="/transactions" element={
-          <ProtectedRoute roles={['admin', 'kasir']}>{L(Transactions)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin', 'kasir']}>{L(Transactions, 'Transaksi')}</ProtectedRoute>
         } />
 
         <Route path="/products" element={
-          <ProtectedRoute roles={['admin', 'kasir', 'gudang']}>{L(Products)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin', 'kasir', 'gudang']}>{L(Products, 'Produk')}</ProtectedRoute>
         } />
         <Route path="/categories" element={
-          <ProtectedRoute roles={['admin']}>{L(Categories)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin']}>{L(Categories, 'Kategori')}</ProtectedRoute>
         } />
         <Route path="/stock" element={
-          <ProtectedRoute roles={['admin', 'gudang']}>{L(Stock)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin', 'gudang']}>{L(Stock, 'Stok')}</ProtectedRoute>
         } />
         <Route path="/suppliers" element={
-          <ProtectedRoute roles={['admin', 'gudang']}>{L(Suppliers)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin', 'gudang']}>{L(Suppliers, 'Supplier')}</ProtectedRoute>
         } />
         <Route path="/purchases" element={
-          <ProtectedRoute roles={['admin', 'gudang']}>{L(PurchaseOrders)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin', 'gudang']}>{L(PurchaseOrders, 'Pembelian')}</ProtectedRoute>
         } />
 
         <Route path="/users" element={
-          <ProtectedRoute roles={['admin']}>{L(Users)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin']}>{L(Users, 'User')}</ProtectedRoute>
         } />
         <Route path="/activities" element={
-          <ProtectedRoute roles={['admin']}>{L(Activities)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin']}>{L(Activities, 'Aktivitas')}</ProtectedRoute>
         } />
         <Route path="/reports" element={
-          <ProtectedRoute roles={['admin']}>{L(Reports)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin']}>{L(Reports, 'Laporan')}</ProtectedRoute>
         } />
         <Route path="/cashflow" element={
-          <ProtectedRoute roles={['admin', 'kasir']}>{L(CashFlow)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin', 'kasir']}>{L(CashFlow, 'Kas')}</ProtectedRoute>
         } />
         <Route path="/customers" element={
-          <ProtectedRoute roles={['admin', 'kasir']}>{L(Customers)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin', 'kasir']}>{L(Customers, 'Pelanggan')}</ProtectedRoute>
         } />
         <Route path="/settings" element={
-          <ProtectedRoute roles={['admin']}>{L(Settings)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin']}>{L(Settings, 'Pengaturan')}</ProtectedRoute>
         } />
         <Route path="/billing" element={
-          <ProtectedRoute roles={['admin']}>{L(Billing)}</ProtectedRoute>
+          <ProtectedRoute roles={['admin']}>{L(Billing, 'Langganan')}</ProtectedRoute>
         } />
       </Route>
 

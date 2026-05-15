@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import { AlertTriangle, LogOut, CreditCard, MailIcon } from 'lucide-react';
 import { useAuth } from '../store/auth';
+import { logout as doLogout } from '../lib/logout';
 import Logo from '../components/Logo';
 
 export default function Suspended() {
-  const { tenant, user, logout } = useAuth();
+  const { tenant, user } = useAuth();
   const canUpgrade = user?.role === 'admin';
   const trialExpired = tenant?.status === 'TRIAL';
 
@@ -45,7 +46,7 @@ export default function Suspended() {
           </div>
           <div className="flex gap-2 pt-2 border-t border-line">
             <Link to="/login" className="flex-1 btn-secondary text-sm">Login lain</Link>
-            <button onClick={logout} className="flex-1 btn-danger text-sm">
+            <button onClick={doLogout} className="flex-1 btn-danger text-sm">
               <LogOut size={14} /> Keluar
             </button>
           </div>

@@ -10,6 +10,8 @@
 // Jangan pernah kirim err.stack atau err.message mentah dari Prisma ke client —
 // bisa membocorkan nama kolom / schema.
 
+import { logger as appLogger } from '../lib/log.js';
+
 const IS_DEV = process.env.NODE_ENV !== 'production';
 
 export function errorHandler(err, req, res, next) {
@@ -47,15 +49,15 @@ export function errorHandler(err, req, res, next) {
 
   // Log lengkap ke stderr (tidak ke client).
   if (status >= 500) {
-    console.error('[unhandled]', {
+    // Pakai req.log kalau ada (sudah punya reqId/tenantId), fallback ke logger root.
+    const log = req.log || appLogger;
+    log.error({
+      err,
       path: req.originalUrl,
       method: req.method,
       tenantId: req.tenantId,
       userId: req.user?.id,
-      message: err.message,
-      code: err.code,
-      stack: err.stack,
-    });
+    }, '[unhandled]');
   }
 
   const body = {

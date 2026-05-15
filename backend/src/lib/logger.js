@@ -1,5 +1,6 @@
 import tenantPrisma, { rawPrisma } from './prisma.js';
 import { getTenantContext, getTenantId } from './tenantContext.js';
+import { logger as appLogger } from './log.js';
 
 /**
  * Tulis baris ActivityLog.
@@ -21,11 +22,11 @@ export async function logActivity({
     const resolvedTenantId = tenantId ?? getTenantId();
 
     if (!resolvedTenantId) {
-      console.error('[logger] Lewati log karena tenantId tidak diketahui:', action, description);
+      appLogger.warn({ action, description }, '[logger] Lewati log: tenantId tidak diketahui');
       return;
     }
     if (!userId) {
-      console.error('[logger] Lewati log karena userId tidak diketahui:', action, description);
+      appLogger.warn({ action, description }, '[logger] Lewati log: userId tidak diketahui');
       return;
     }
 
@@ -42,7 +43,7 @@ export async function logActivity({
       },
     });
   } catch (e) {
-    console.error('logActivity error:', e.message);
+    appLogger.error({ err: e, action }, 'logActivity error');
   }
 }
 

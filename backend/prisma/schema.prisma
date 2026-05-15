@@ -16,30 +16,30 @@ datasource db {
 // PENTING: tidak nempel ke Tenant. JWT punya claim type='platform' supaya
 // tidak bisa re-use untuk akses endpoint tenant, dan vice versa.
 model PlatformAdmin {
-  id        Int      @id @default(autoincrement())
-  username  String   @unique
+  id        Int       @id @default(autoincrement())
+  username  String    @unique
   email     String?
   name      String
   password  String
-  role      String   @default("owner") // owner | support
-  isActive  Boolean  @default(true)
+  role      String    @default("owner") // owner | support
+  isActive  Boolean   @default(true)
   lastLogin DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
-  actions   PlatformAction[]
+  actions PlatformAction[]
 }
 
 // Audit log aksi platform admin (suspend tenant, extend trial, dll)
 model PlatformAction {
-  id        Int      @id @default(autoincrement())
+  id        Int           @id @default(autoincrement())
   adminId   Int
   admin     PlatformAdmin @relation(fields: [adminId], references: [id])
-  action    String   // suspend_tenant | reactivate_tenant | extend_trial | update_plan | delete_tenant
+  action    String // suspend_tenant | reactivate_tenant | extend_trial | update_plan | delete_tenant
   tenantId  Int?
-  metadata  String?  // JSON string
+  metadata  String? // JSON string
   ipAddress String?
-  createdAt DateTime @default(now())
+  createdAt DateTime      @default(now())
 
   @@index([adminId])
   @@index([createdAt])
@@ -60,10 +60,10 @@ model Tenant {
   contactPhone String?
 
   // Pengaturan untuk tampilan struk / receipt
-  receiptAddress  String? // Alamat toko (max 2 baris)
-  receiptPhone    String? // Nomor telepon toko (bisa beda dengan contactPhone)
-  receiptFooter   String? // Pesan footer ("Terima kasih", dll)
-  receiptPaper    String  @default("80mm") // "58mm" | "80mm"
+  receiptAddress String? // Alamat toko (max 2 baris)
+  receiptPhone   String? // Nomor telepon toko (bisa beda dengan contactPhone)
+  receiptFooter  String? // Pesan footer ("Terima kasih", dll)
+  receiptPaper   String  @default("80mm") // "58mm" | "80mm"
 
   // Pengaturan pembayaran toko (recording-only — Posiva tidak menerima uang).
   // Ditampilkan di POS saat kasir pilih Transfer / QRIS.
@@ -76,10 +76,10 @@ model Tenant {
   // Loyalty program settings
   loyaltyEnabled    Boolean @default(false)
   loyaltyEarnRate   Int     @default(1000) // 1 poin per N rupiah. Default: 1 poin / Rp 1.000
-  loyaltyRedeemRate Int     @default(1)    // 1 poin = N rupiah potongan. Default: 1 poin = Rp 1
+  loyaltyRedeemRate Int     @default(1) // 1 poin = N rupiah potongan. Default: 1 poin = Rp 1
 
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   users              User[]
   categories         Category[]
@@ -95,6 +95,8 @@ model Tenant {
   customers          Customer[]
   subscription       Subscription?
   invoices           Invoice[]
+  idempotencyKeys    IdempotencyKey[]
+  refreshTokens      RefreshToken[]
 
   @@index([status])
 }
@@ -114,6 +116,12 @@ model User {
   isActive      Boolean   @default(true)
   mustChangePwd Boolean   @default(false)
   lastLogin     DateTime?
+  // SEC9: Per-account brute-force lockout. Counter di-bump tiap login gagal,
+  // di-reset ke 0 saat login sukses. lockoutUntil di-set saat counter capai
+  // threshold. Selama lockoutUntil di masa depan, login langsung 401 generic
+  // tanpa cek password (juga tidak bump counter — anti-amplification).
+  failedLoginAttempts Int      @default(0)
+  lockoutUntil        DateTime?
   createdById   Int?
   createdBy     User?     @relation("UserCreator", fields: [createdById], references: [id])
   createdUsers  User[]    @relation("UserCreator")
@@ -125,6 +133,7 @@ model User {
   purchaseOrders PurchaseOrder[]
   activityLogs   ActivityLog[]
   cashFlows      CashFlow[]
+  refreshTokens  RefreshToken[]
 
   @@unique([tenantId, username])
   @@index([tenantId])
@@ -147,27 +156,27 @@ model Category {
 }
 
 model Product {
-  id          Int       @id @default(autoincrement())
-  tenantId    Int
-  tenant      Tenant    @relation(fields: [tenantId], references: [id])
-  sku         String
-  barcode     String?
-  name        String
-  description String?
-  unit        String    @default("pcs") // pcs, kg, lusin, dll
-  costPrice   Float     @default(0)
-  sellPrice   Float     @default(0)
-  stock       Int       @default(0)
-  minStock    Int       @default(0)
-  categoryId  Int?
-  category    Category? @relation(fields: [categoryId], references: [id])
-  isActive    Boolean   @default(true)
+  id            Int       @id @default(autoincrement())
+  tenantId      Int
+  tenant        Tenant    @relation(fields: [tenantId], references: [id])
+  sku           String
+  barcode       String?
+  name          String
+  description   String?
+  unit          String    @default("pcs") // pcs, kg, lusin, dll
+  costPrice     Float     @default(0)
+  sellPrice     Float     @default(0)
+  stock         Int       @default(0)
+  minStock      Int       @default(0)
+  categoryId    Int?
+  category      Category? @relation(fields: [categoryId], references: [id])
+  isActive      Boolean   @default(true)
   // Foto produk — disimpan sebagai URL relatif (/uploads/products/<tenantId>/<hash>.webp).
   // Main = ukuran penuh (max 1200px), thumb = 320px untuk POS grid.
   imageUrl      String?
   imageThumbUrl String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   stockMovements     StockMovement[]
   transactionItems   TransactionItem[]
@@ -262,21 +271,21 @@ model PurchaseOrderItem {
 // Transaksi / Penjualan
 // =========================
 model Transaction {
-  id          Int      @id @default(autoincrement())
-  tenantId    Int
-  tenant      Tenant   @relation(fields: [tenantId], references: [id])
-  code        String
-  userId      Int // kasir
-  user        User     @relation(fields: [userId], references: [id])
-  customerId  Int?
-  customer    Customer? @relation(fields: [customerId], references: [id])
-  subtotal    Float
-  discount    Float    @default(0)
-  tax         Float    @default(0)
-  total       Float
-  paid        Float
-  change      Float    @default(0)
-  paymentType String   @default("CASH") // CASH | TRANSFER | QRIS | CARD
+  id                 Int       @id @default(autoincrement())
+  tenantId           Int
+  tenant             Tenant    @relation(fields: [tenantId], references: [id])
+  code               String
+  userId             Int // kasir
+  user               User      @relation(fields: [userId], references: [id])
+  customerId         Int?
+  customer           Customer? @relation(fields: [customerId], references: [id])
+  subtotal           Float
+  discount           Float     @default(0)
+  tax                Float     @default(0)
+  total              Float
+  paid               Float
+  change             Float     @default(0)
+  paymentType        String    @default("CASH") // CASH | TRANSFER | QRIS | CARD
   // Audit untuk pembayaran non-tunai: siapa yang konfirmasi dan kapan.
   // Null untuk Tunai (tidak butuh konfirmasi). Untuk Transfer/QRIS biasanya
   // di-isi otomatis dengan user.id si kasir saat klik "Sudah Diterima".
@@ -284,10 +293,10 @@ model Transaction {
   paymentConfirmedBy Int?
   // Reference number opsional dari payment manual (no. trf, ID transaksi QRIS).
   paymentRef         String?
-  pointsEarned   Int   @default(0)
-  pointsRedeemed Int   @default(0)
-  note        String?
-  createdAt   DateTime @default(now())
+  pointsEarned       Int       @default(0)
+  pointsRedeemed     Int       @default(0)
+  note               String?
+  createdAt          DateTime  @default(now())
 
   items TransactionItem[]
 
@@ -364,21 +373,21 @@ model CashFlow {
 // Tenant-scoped dengan @@unique([tenantId, phone]).
 // =========================
 model Customer {
-  id             Int      @id @default(autoincrement())
-  tenantId       Int
-  tenant         Tenant   @relation(fields: [tenantId], references: [id])
-  name           String
-  phone          String
-  email          String?
-  address        String?
-  notes          String?
-  totalPoints    Int      @default(0)
-  totalSpending  Float    @default(0)
-  transactionCount Int    @default(0)
+  id                Int       @id @default(autoincrement())
+  tenantId          Int
+  tenant            Tenant    @relation(fields: [tenantId], references: [id])
+  name              String
+  phone             String
+  email             String?
+  address           String?
+  notes             String?
+  totalPoints       Int       @default(0)
+  totalSpending     Float     @default(0)
+  transactionCount  Int       @default(0)
   lastTransactionAt DateTime?
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   transactions Transaction[]
 
@@ -398,65 +407,142 @@ model Customer {
 //   5. Webhook → Invoice PAID + activate Subscription + bump Tenant.plan
 
 model Plan {
-  code          String   @id // PRO_MONTHLY | PRO_YEARLY
-  name          String
-  price         Int      // dalam rupiah (integer)
-  durationDays  Int
-  description   String?
-  isActive      Boolean  @default(true)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  code         String   @id // PRO_MONTHLY | PRO_YEARLY
+  name         String
+  price        Int // dalam rupiah (integer)
+  durationDays Int
+  description  String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   subscriptions Subscription[]
   invoices      Invoice[]
 }
 
 model Subscription {
-  id         Int       @id @default(autoincrement())
-  tenantId   Int       @unique
-  tenant     Tenant    @relation(fields: [tenantId], references: [id])
-  planCode   String
-  plan       Plan      @relation(fields: [planCode], references: [code])
-  startsAt   DateTime
-  endsAt     DateTime
-  isActive   Boolean   @default(true)
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id        Int      @id @default(autoincrement())
+  tenantId  Int      @unique
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  planCode  String
+  plan      Plan     @relation(fields: [planCode], references: [code])
+  startsAt  DateTime
+  endsAt    DateTime
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([tenantId])
   @@index([endsAt])
 }
 
 model Invoice {
-  id                  Int       @id @default(autoincrement())
-  tenantId            Int
-  tenant              Tenant    @relation(fields: [tenantId], references: [id])
-  planCode            String
-  plan                Plan      @relation(fields: [planCode], references: [code])
-  amount              Int       // rupiah integer
-  status              String    // PENDING | PAID | FAILED | EXPIRED | CANCELLED
-  orderId             String    @unique // format: POSIVA-{tenantId}-{ts}-{rand}
+  id       Int    @id @default(autoincrement())
+  tenantId Int
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  planCode String
+  plan     Plan   @relation(fields: [planCode], references: [code])
+  amount   Int // rupiah integer
+  status   String // PENDING | PAID | FAILED | EXPIRED | CANCELLED
+  orderId  String @unique // format: POSIVA-{tenantId}-{ts}-{rand}
 
   // --- Provider-agnostic fields (dipakai Xendit sekarang, Midtrans nyusul) ---
-  provider            String?   // xendit | midtrans
-  externalRef         String?   // id invoice di sisi provider (xendit invoice.id)
-  checkoutUrl         String?   // hosted payment URL (generic)
+  provider    String? // xendit | midtrans
+  externalRef String? // id invoice di sisi provider (xendit invoice.id)
+  checkoutUrl String? // hosted payment URL (generic)
 
   // --- Legacy Midtrans fields (dibiarkan supaya schema backward-compatible) ---
-  snapToken           String?
-  snapRedirectUrl     String?
+  snapToken       String?
+  snapRedirectUrl String?
 
-  paymentType         String?   // credit_card | bank_transfer | qris | gopay | shopeepay | dll
-  rawResponse         Json?     // raw payload dari webhook terakhir
-  paidAt              DateTime?
-  expiresAt           DateTime?
-  createdByUserId     Int?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  paymentType     String? // credit_card | bank_transfer | qris | gopay | shopeepay | dll
+  rawResponse     Json? // raw payload dari webhook terakhir
+  paidAt          DateTime?
+  expiresAt       DateTime?
+  createdByUserId Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@index([tenantId])
   @@index([tenantId, createdAt])
   @@index([status])
   @@index([createdAt])
   @@index([provider, externalRef])
+}
+
+// =========================
+// Idempotency key
+// =========================
+// Mencegah double-charge saat retry network. Client mengirim header
+// `Idempotency-Key: <uuid>` pada operasi sensitif (mis. POST /transactions).
+// Server menyimpan key + response yang dihasilkan; request berikutnya dengan
+// key yang sama akan mengembalikan response yang sama tanpa eksekusi ulang.
+//
+// Lifecycle:
+//   - INSERT awal (responseJson={}) di dalam $transaction utama → kalau race
+//     dengan key sama, P2002 akan rollback request kedua.
+//   - UPDATE responseJson di akhir transaksi setelah hasil siap.
+//   - Cleanup: row > 24 jam bisa dihapus periodik (cron, belum di-implement).
+model IdempotencyKey {
+  key           String
+  tenantId      Int
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId        Int
+  scope         String // 'transaction' | future: 'purchase' | dst.
+  transactionId Int?
+  responseJson  Json     @default("{}")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@id([tenantId, scope, key])
+  @@index([createdAt])
+}
+
+// =========================
+// Refresh Token (SEC6 + SEC12)
+// =========================
+// Format token yang dikirim ke client: "<id>.<secret>".
+// Server menyimpan SHA-256(secret) di kolom secretHash — plaintext tidak
+// pernah persisted. Equivalent dengan password hashing untuk session.
+//
+// Cara kerja rotasi (sliding session):
+//   1. Login sukses → bikin RT baru, set cookie httpOnly.
+//   2. Request /auth/refresh → verify RT, buat RT baru, mark RT lama
+//      `rotatedAt = now`, return access token + RT baru.
+//   3. RT lama masih bisa dipakai dalam window 60 detik (REFRESH_GRACE_SEC)
+//      untuk meng-handle race condition (mis. dua tab refresh bersamaan).
+//   4. RT lama dipakai > 60 detik setelah rotasi → indikasi pencurian.
+//      Revoke seluruh `family` (semua RT keturunan dari login awal).
+//
+// Field `family` adalah ID generation 0 (login awal). Setiap rotasi
+// mewarisi family-id sehingga deteksi token-theft bisa revoke seluruh
+// chain dengan satu updateMany.
+model RefreshToken {
+  id           String    @id           // 16 byte hex (32 char)
+  family       String                  // 16 byte hex; sama untuk seluruh chain dari 1 login
+  userId       Int
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenantId     Int
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  secretHash   String                  // sha256(secret) hex
+  expiresAt    DateTime
+  createdAt    DateTime  @default(now())
+
+  // Rotasi: kalau RT ini sudah di-rotate, rotatedAt set; replacedById = ID
+  // dari RT pengganti. Token tetap valid untuk grace window pendek.
+  rotatedAt    DateTime?
+  replacedById String?
+
+  // Revocation: di-set saat logout, atau saat detected reuse setelah grace.
+  revokedAt    DateTime?
+  revokedReason String?                // 'logout' | 'rotated_grace_expired' | 'reuse_detected' | 'admin'
+
+  // Audit: simpan IP dan user-agent terakhir untuk forensic.
+  lastUsedIp   String?
+  userAgent    String?
+
+  @@index([userId])
+  @@index([tenantId])
+  @@index([family])
+  @@index([expiresAt])
 }

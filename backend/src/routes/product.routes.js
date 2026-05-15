@@ -11,6 +11,7 @@ import { authorize, rebindTenantContext } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { logActivity } from '../lib/logger.js';
 import { ensureUnderQuota, requireFeature } from '../middleware/planGate.js';
+import { validateImageUpload } from '../lib/imageDetect.js';
 
 const router = Router();
 
@@ -419,6 +420,11 @@ router.post('/:id/image',
     if (!req.file) return res.status(400).json({ message: 'File tidak ada (field: file)' });
     if (!ACCEPTED_IMAGE_MIME.has(req.file.mimetype)) {
       return res.status(400).json({ message: 'Format gambar tidak didukung (jpeg/png/webp/gif)' });
+    }
+    // SEC13: validasi magic bytes — header mimetype tidak dipercaya.
+    const sig = validateImageUpload(req.file.buffer, req.file.mimetype);
+    if (!sig.ok) {
+      return res.status(400).json({ message: sig.reason });
     }
 
     // rebindTenantContext sudah re-establish ALS sebelum handler ini, jadi
