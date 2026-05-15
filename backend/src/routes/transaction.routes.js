@@ -80,6 +80,7 @@ const trxSchema = z.object({
   tax: z.number().nonnegative().default(0),
   paid: z.number().nonnegative(),
   paymentType: z.enum(['CASH', 'TRANSFER', 'QRIS', 'CARD']).default('CASH'),
+  paymentRef: z.string().max(100).optional().nullable(),
   note: z.string().optional().nullable(),
   customerId: z.number().int().positive().optional().nullable(),
   pointsRedeemed: z.number().int().nonnegative().default(0),
@@ -211,6 +212,11 @@ router.post('/', checkoutLimiter, authorize('admin', 'kasir'), ensureUnderQuota(
         paid: data.paid,
         change,
         paymentType: data.paymentType,
+        paymentRef: data.paymentRef || null,
+        // Non-tunai = kasir konfirmasi sudah lihat uang masuk → catat audit.
+        // Tunai tidak butuh konfirmasi.
+        paymentConfirmedAt: data.paymentType !== 'CASH' ? new Date() : null,
+        paymentConfirmedBy: data.paymentType !== 'CASH' ? req.user.id : null,
         note: data.note || null,
         pointsEarned,
         pointsRedeemed,

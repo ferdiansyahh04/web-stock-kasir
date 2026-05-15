@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, Plus, Minus, Trash2, ScanLine, ShoppingCart, Printer, Pause, Play,
   X, UserPlus, Award, UserX, CreditCard, Wallet, QrCode, Smartphone,
-  Receipt, Sparkles,
+  Receipt, Sparkles, ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import clsx from 'clsx';
@@ -12,6 +12,7 @@ import { useAuth } from '../store/auth';
 import { formatRp } from '../lib/format';
 import Modal from '../components/Modal';
 import { confirm as confirmDialog } from '../components/ConfirmDialog';
+import PaymentConfirmModal from '../components/PaymentConfirmModal';
 import ReceiptPrint, { printReceipt } from '../components/ReceiptPrint';
 
 const PAYMENT_OPTIONS = [
@@ -42,6 +43,9 @@ export default function Pos() {
   const [holdsOpen, setHoldsOpen] = useState(false);
   const [holdLabelOpen, setHoldLabelOpen] = useState(false);
   const [holdLabel, setHoldLabel] = useState('');
+
+  // Modal konfirmasi pembayaran non-tunai (Transfer / QRIS).
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
 
   // Customer / loyalty
   const loyaltyOn = Boolean(tenant?.loyaltyEnabled);
@@ -156,37 +160,56 @@ export default function Pos() {
     toast.success('Dihapus');
   };
 
-  const checkout = async () => {
-    // Guard double-submit: kalau sudah paying, atau bayar kurang, abort.
+  // Untuk non-tunai, paid otomatis = total (kasir tidak input nominal manual).
+  // Untuk tunai, paid harus >= total.
+  const finalize = async (paymentRef = null) => {
     if (paying) return;
     if (items.length === 0) return toast.error('Keranjang kosong');
-    if (Number(paid) < totalAfterRedeem) return toast.error('Bayar kurang');
+
+    const isCash = paymentType === 'CASH';
+    const finalPaid = isCash ? Number(paid) : totalAfterRedeem;
+    if (isCash && finalPaid < totalAfterRedeem) return toast.error('Bayar kurang');
+
     setPaying(true);
     try {
       const { data } = await api.post('/transactions', {
         items: items.map((i) => ({ productId: i.id, quantity: i.quantity })),
         discount: Number(discount) || 0,
         tax: Number(tax) || 0,
-        paid: Number(paid),
+        paid: finalPaid,
         paymentType,
+        paymentRef: paymentRef || null,
         note: note || null,
         customerId: customer?.id || null,
         pointsRedeemed: pointsRedeemed || 0,
       });
       setLastTrx(data);
       setShowReceipt(true);
+      setPaymentModalOpen(false);
       clear();
       setPaid(0);
       setCustomer(null);
       setPointsRedeemed(0);
       load();
-      // printReceipt dipanggil dari efek di dalam Modal (setelah DOM siap),
-      // bukan dari timeout buta. Lihat useEffect di bawah.
     } catch (err) {
       toastApiError(err, 'Gagal transaksi');
     } finally {
       setPaying(false);
     }
+  };
+
+  const checkout = () => {
+    if (items.length === 0) return toast.error('Keranjang kosong');
+
+    // Untuk Transfer / QRIS, buka modal pembayaran dulu — kasir konfirmasi
+    // dana masuk lewat modal, baru transaksi di-submit.
+    if (paymentType === 'TRANSFER' || paymentType === 'QRIS') {
+      setPaymentModalOpen(true);
+      return;
+    }
+
+    // Tunai / Kartu (EDC bank, kasir verifikasi sendiri di mesin) → langsung submit.
+    finalize(null);
   };
 
   // Print otomatis begitu struk sudah dirender. Pakai requestAnimationFrame
@@ -529,39 +552,58 @@ export default function Pos() {
               </div>
             </div>
 
-            {/* Paid + quick amounts */}
-            <div>
-              <label className="text-xs text-ink-muted">Bayar</label>
-              <input
-                type="number"
-                className="input text-right text-lg font-bold tnum"
-                value={paid}
-                onChange={(e) => setPaid(e.target.value)}
-                placeholder="0"
-              />
-              <div className="flex gap-1.5 mt-1.5">
-                {[totalAfterRedeem, 50000, 100000, 200000].filter((v) => v > 0).map((v, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setPaid(v)}
-                    className="flex-1 text-[11px] font-semibold rounded-lg border border-line bg-surface py-1.5 hover:bg-brand-500/10 hover:border-brand-500/40 hover:text-brand-700 dark:hover:text-brand-300 transition tnum"
-                  >
-                    {formatRp(v)}
-                  </button>
-                ))}
+            {/* Paid + quick amounts — cuma muncul di mode Tunai.
+                Non-tunai (Transfer/QRIS/Kartu) tidak butuh input nominal, sudah
+                otomatis = total saat klik "Lanjut". */}
+            {paymentType === 'CASH' && (
+              <div>
+                <label className="text-xs text-ink-muted">Bayar Tunai</label>
+                <input
+                  type="number"
+                  className="input text-right text-lg font-bold tnum"
+                  value={paid}
+                  onChange={(e) => setPaid(e.target.value)}
+                  placeholder="0"
+                />
+                <div className="flex gap-1.5 mt-1.5">
+                  {[totalAfterRedeem, 50000, 100000, 200000].filter((v) => v > 0).map((v, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setPaid(v)}
+                      className="flex-1 text-[11px] font-semibold rounded-lg border border-line bg-surface py-1.5 hover:bg-brand-500/10 hover:border-brand-500/40 hover:text-brand-700 dark:hover:text-brand-300 transition tnum"
+                    >
+                      {formatRp(v)}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="flex justify-between text-sm pt-1">
-              <span className="text-ink-muted">Kembalian</span>
-              <span className={clsx(
-                'font-bold tnum',
-                change > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink'
-              )}>
-                {formatRp(change)}
-              </span>
-            </div>
+            {/* Kembalian cuma relevan untuk tunai */}
+            {paymentType === 'CASH' && (
+              <div className="flex justify-between text-sm pt-1">
+                <span className="text-ink-muted">Kembalian</span>
+                <span className={clsx(
+                  'font-bold tnum',
+                  change > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink'
+                )}>
+                  {formatRp(change)}
+                </span>
+              </div>
+            )}
+
+            {/* Hint untuk metode non-tunai */}
+            {paymentType !== 'CASH' && (
+              <div className="flex items-start gap-2 text-xs text-ink-muted bg-surface rounded-lg p-2.5 border border-line">
+                <span className="shrink-0">💡</span>
+                <span>
+                  {paymentType === 'TRANSFER' && 'Klik "Lanjut" untuk tampilkan rekening tujuan ke pembeli. Konfirmasi setelah dana masuk.'}
+                  {paymentType === 'QRIS' && 'Klik "Lanjut" untuk tampilkan QR ke pembeli. Konfirmasi setelah notif masuk.'}
+                  {paymentType === 'CARD' && 'Proses di mesin EDC bank. Klik "Lanjut" setelah pembayaran sukses di EDC.'}
+                </span>
+              </div>
+            )}
 
             <div className="flex gap-2 pt-1">
               <button
@@ -576,7 +618,10 @@ export default function Pos() {
               </button>
               <button
                 onClick={checkout}
-                disabled={paying || items.length === 0 || Number(paid) < totalAfterRedeem}
+                disabled={
+                  paying || items.length === 0
+                  || (paymentType === 'CASH' && Number(paid) < totalAfterRedeem)
+                }
                 className="btn-primary flex-1 text-base py-3"
               >
                 {paying ? (
@@ -584,9 +629,13 @@ export default function Pos() {
                     <Sparkles size={16} className="animate-pulse" />
                     Memproses...
                   </>
-                ) : (
+                ) : paymentType === 'CASH' ? (
                   <>
                     <Printer size={16} /> Bayar & Cetak
+                  </>
+                ) : (
+                  <>
+                    <ChevronRight size={16} /> Lanjut Pembayaran
                   </>
                 )}
               </button>
@@ -796,6 +845,16 @@ export default function Pos() {
           </p>
         </form>
       </Modal>
+
+      {/* Modal pembayaran non-tunai (Transfer / QRIS) */}
+      <PaymentConfirmModal
+        open={paymentModalOpen}
+        onClose={() => setPaymentModalOpen(false)}
+        onConfirm={(ref) => finalize(ref)}
+        paymentType={paymentType}
+        total={totalAfterRedeem}
+        tenant={tenant}
+      />
     </div>
   );
 }

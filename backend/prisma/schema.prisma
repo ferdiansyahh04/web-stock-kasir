@@ -65,6 +65,14 @@ model Tenant {
   receiptFooter   String? // Pesan footer ("Terima kasih", dll)
   receiptPaper    String  @default("80mm") // "58mm" | "80mm"
 
+  // Pengaturan pembayaran toko (recording-only — Posiva tidak menerima uang).
+  // Ditampilkan di POS saat kasir pilih Transfer / QRIS.
+  bankName          String? // Mis. "BCA", "Mandiri", "BRI"
+  bankAccountNumber String? // Nomor rekening (string, bisa ada strip)
+  bankAccountHolder String? // Atas nama
+  qrisImageUrl      String? // /uploads/qris/<tenantId>/<file>.webp
+  qrisMerchantName  String? // Nama merchant QRIS (kalau beda dengan nama toko)
+
   // Loyalty program settings
   loyaltyEnabled    Boolean @default(false)
   loyaltyEarnRate   Int     @default(1000) // 1 poin per N rupiah. Default: 1 poin / Rp 1.000
@@ -269,6 +277,13 @@ model Transaction {
   paid        Float
   change      Float    @default(0)
   paymentType String   @default("CASH") // CASH | TRANSFER | QRIS | CARD
+  // Audit untuk pembayaran non-tunai: siapa yang konfirmasi dan kapan.
+  // Null untuk Tunai (tidak butuh konfirmasi). Untuk Transfer/QRIS biasanya
+  // di-isi otomatis dengan user.id si kasir saat klik "Sudah Diterima".
+  paymentConfirmedAt DateTime?
+  paymentConfirmedBy Int?
+  // Reference number opsional dari payment manual (no. trf, ID transaksi QRIS).
+  paymentRef         String?
   pointsEarned   Int   @default(0)
   pointsRedeemed Int   @default(0)
   note        String?

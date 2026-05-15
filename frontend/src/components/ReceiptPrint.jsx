@@ -69,6 +69,7 @@ export default function ReceiptPrint({ trx, tenant }) {
         {trx.pointsRedeemed > 0 && <Row label={`Tukar ${trx.pointsRedeemed} poin`} value={`-${formatRp(trx.pointsRedeemed * (tenant?.loyaltyRedeemRate || 1))}`} />}
         <Row label="TOTAL" value={formatRp(trx.total)} bold />
         <Row label={`Bayar (${trx.paymentType})`} value={formatRp(trx.paid)} />
+        {trx.paymentRef && <Row label="Ref" value={trx.paymentRef} />}
         <Row label="Kembali" value={formatRp(trx.change)} />
       </div>
 
