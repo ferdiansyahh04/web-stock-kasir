@@ -53,8 +53,9 @@ export default function Suppliers() {
         subtitle="Data pemasok"
         actions={<button onClick={openCreate} className="btn-primary"><Plus size={18} /> Tambah</button>}
       />
-      <div className="p-8">
+      <div className="p-4 lg:p-8">
         <div className="card overflow-hidden">
+          <div className="table-wrap">
           <table className="w-full">
             <thead>
               <tr>
@@ -82,6 +83,7 @@ export default function Suppliers() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
 

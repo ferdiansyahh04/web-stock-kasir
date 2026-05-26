@@ -81,8 +81,9 @@ export default function Users() {
         actions={<button onClick={openCreate} className="btn-primary"
           disabled={!userQuota.isUnlimited && userQuota.current >= userQuota.limit}><Plus size={18} /> Tambah Karyawan</button>}
       />
-      <div className="p-8">
+      <div className="p-4 lg:p-8">
         <div className="card overflow-hidden">
+          <div className="table-wrap">
           <table className="w-full">
             <thead>
               <tr>
@@ -126,6 +127,7 @@ export default function Users() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
 

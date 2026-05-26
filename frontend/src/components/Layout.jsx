@@ -315,6 +315,16 @@ export default function Layout() {
               <span className="kbd ml-1 bg-white/20 text-white border-white/20">P</span>
             </Link>
 
+            {/* Mobile only: tombol pintas POS yang compact */}
+            <Link
+              to="/pos"
+              className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg bg-gradient-to-b from-brand-500 to-brand-700 text-white shadow-soft"
+              aria-label="Buka Kasir"
+              title="Buka Kasir"
+            >
+              <ShoppingCart size={16} />
+            </Link>
+
             <button
               onClick={toggle}
               className="p-2 rounded-lg hover:bg-surface-muted text-ink-muted hover:text-ink transition"

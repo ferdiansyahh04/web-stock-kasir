@@ -109,7 +109,7 @@ export default function Reports() {
               </span>
             </div>
           </div>
-          <div className="h-80">
+          <div className="h-72 sm:h-80">
             <ResponsiveContainer>
               <BarChart data={daily} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--line))" vertical={false} />
@@ -144,6 +144,7 @@ export default function Reports() {
             <h2 className="font-semibold text-ink tracking-tight">Top 10 Produk Terlaris</h2>
             <p className="text-xs text-ink-muted mt-0.5">Berdasarkan qty terjual</p>
           </div>
+          <div className="table-wrap">
           <table className="w-full">
             <thead>
               <tr>
@@ -181,6 +182,7 @@ export default function Reports() {
               )}
             </tbody>
           </table>
+          </div>
         </div>
 
         {/* ===== EXPORT PANEL ===== */}
@@ -195,16 +197,16 @@ export default function Reports() {
             </div>
           </div>
 
-          <div className="relative flex gap-3 items-end flex-wrap mb-5">
-            <div>
+          <div className="relative flex flex-wrap gap-3 items-end mb-5">
+            <div className="flex-1 min-w-[140px]">
               <label className="label text-xs">Dari tanggal</label>
               <input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} />
             </div>
-            <div>
+            <div className="flex-1 min-w-[140px]">
               <label className="label text-xs">Sampai tanggal</label>
               <input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} />
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap">
               <button
                 onClick={() => { setFrom(defaultFrom()); setTo(defaultTo()); }}
                 className="btn-secondary btn-sm"

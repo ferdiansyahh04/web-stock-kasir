@@ -195,7 +195,7 @@ export default function Signup() {
                   placeholder="Budi Santoso" required minLength={2}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label">Username Admin</label>
                   <input
@@ -224,7 +224,7 @@ export default function Signup() {
                   </div>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label">Email (opsional)</label>
                   <input
