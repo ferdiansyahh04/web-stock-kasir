@@ -112,7 +112,7 @@ export default function CashFlow() {
         subtitle="Catat pemasukan & pengeluaran di luar penjualan"
         icon={Wallet}
         actions={
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
             <button
               onClick={() => openCreate('IN')}
               className="btn-secondary !border-emerald-500/40 !bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-300 hover:!bg-emerald-500/15"
@@ -183,6 +183,7 @@ export default function CashFlow() {
 
         {/* Table */}
         <div className="card overflow-hidden">
+          <div className="table-wrap">
           <table className="w-full">
             <thead>
               <tr>
@@ -238,6 +239,7 @@ export default function CashFlow() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
 

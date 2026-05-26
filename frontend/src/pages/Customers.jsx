@@ -97,7 +97,7 @@ export default function Customers() {
         actions={<button onClick={openCreate} className="btn-primary"><UserPlus size={16} /> Tambah Pelanggan</button>}
       />
 
-      <div className="p-8 space-y-4">
+      <div className="p-4 lg:p-8 space-y-4">
         <div className="card p-4">
           <div className="relative">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -107,6 +107,7 @@ export default function Customers() {
         </div>
 
         <div className="card overflow-hidden">
+          <div className="table-wrap">
           <table className="w-full">
             <thead>
               <tr>
@@ -157,6 +158,7 @@ export default function Customers() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
 
@@ -210,7 +212,7 @@ export default function Customers() {
       >
         {detail && (
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="card p-4 text-center bg-amber-50">
                 <Award className="mx-auto text-amber-600 mb-1" size={24} />
                 <div className="text-2xl font-bold text-amber-700">{detail.totalPoints}</div>
@@ -227,11 +229,11 @@ export default function Customers() {
               </div>
             </div>
 
-            <div className="card p-4 grid grid-cols-2 gap-3 text-sm">
+            <div className="card p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <div><span className="text-slate-500">HP:</span> <span className="font-mono">{detail.phone}</span></div>
               <div><span className="text-slate-500">Email:</span> {detail.email || '-'}</div>
-              <div className="col-span-2"><span className="text-slate-500">Alamat:</span> {detail.address || '-'}</div>
-              <div className="col-span-2"><span className="text-slate-500">Catatan:</span> {detail.notes || '-'}</div>
+              <div className="sm:col-span-2"><span className="text-slate-500">Alamat:</span> {detail.address || '-'}</div>
+              <div className="sm:col-span-2"><span className="text-slate-500">Catatan:</span> {detail.notes || '-'}</div>
               <div><span className="text-slate-500">Terakhir belanja:</span> {detail.lastTransactionAt ? formatDate(detail.lastTransactionAt) : '-'}</div>
               <div><span className="text-slate-500">Terdaftar:</span> {formatDate(detail.createdAt)}</div>
             </div>
@@ -239,6 +241,7 @@ export default function Customers() {
             {detail.transactions?.length > 0 && (
               <div className="card overflow-hidden">
                 <div className="px-4 py-2 bg-slate-50 border-b font-semibold text-sm">10 Transaksi Terakhir</div>
+                <div className="table-wrap">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-slate-50">
@@ -262,6 +265,7 @@ export default function Customers() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             )}
           </div>

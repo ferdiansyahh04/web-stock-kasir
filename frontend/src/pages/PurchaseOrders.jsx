@@ -89,8 +89,9 @@ export default function PurchaseOrders() {
         subtitle="Purchase order ke supplier"
         actions={<button onClick={() => setOpen(true)} className="btn-primary"><Plus size={18} /> Buat PO</button>}
       />
-      <div className="p-8">
+      <div className="p-4 lg:p-8">
         <div className="card overflow-hidden">
+          <div className="table-wrap">
           <table className="w-full">
             <thead>
               <tr>
@@ -121,6 +122,7 @@ export default function PurchaseOrders() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
 
@@ -134,7 +136,7 @@ export default function PurchaseOrders() {
         </>}
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="label">Supplier</label>
               <select className="input" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
@@ -153,7 +155,9 @@ export default function PurchaseOrders() {
               <h3 className="font-medium">Item</h3>
               <button onClick={addItem} className="btn-secondary text-xs"><Plus size={14} /> Tambah Item</button>
             </div>
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto -mx-4 sm:mx-0">
+              <div className="min-w-[600px] px-4 sm:px-0">
+              <table className="w-full text-sm">
               <thead className="bg-slate-50">
                 <tr>
                   <th className="p-2 text-left">Produk</th>
@@ -192,6 +196,8 @@ export default function PurchaseOrders() {
                 ))}
               </tbody>
             </table>
+              </div>
+            </div>
             <div className="text-right font-bold mt-2">Total: {formatRp(total)}</div>
           </div>
         </div>

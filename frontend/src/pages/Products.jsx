@@ -223,7 +223,7 @@ export default function Products() {
       />
 
       {!productQuota.isUnlimited && productQuota.percent >= 80 && (
-        <div className="px-8 pt-4">
+        <div className="px-4 lg:px-8 pt-4">
           <div className={`card p-3 flex items-center gap-3 border-l-4 ${
             productQuota.percent >= 100 ? 'border-red-500 bg-red-50' : 'border-amber-500 bg-amber-50'
           }`}>
@@ -239,20 +239,21 @@ export default function Products() {
         </div>
       )}
 
-      <div className="p-8">
+      <div className="p-4 lg:p-8">
         <div className="card mb-4 p-4 flex gap-3 flex-wrap">
-          <div className="relative flex-1 min-w-[240px]">
+          <div className="relative flex-1 min-w-[200px]">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input value={q} onChange={(e) => setQ(e.target.value)} className="input pl-9"
               placeholder="Cari nama / SKU / barcode..." />
           </div>
-          <select value={filter} onChange={(e) => setFilter(e.target.value)} className="input max-w-xs">
+          <select value={filter} onChange={(e) => setFilter(e.target.value)} className="input sm:max-w-xs">
             <option value="">Semua kategori</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
 
         <div className="card overflow-hidden">
+          <div className="table-wrap">
           <table className="w-full">
             <thead>
               <tr>
@@ -323,6 +324,7 @@ export default function Products() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
 
@@ -340,7 +342,7 @@ export default function Products() {
           </>
         }
       >
-        <form onSubmit={submit} className="grid grid-cols-2 gap-4">
+        <form onSubmit={submit} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="label">SKU</label>
             <input className="input" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} required />
@@ -498,7 +500,8 @@ export default function Products() {
                 <div>
                   <div className="text-sm font-semibold text-slate-700 mb-2">Preview 10 baris valid:</div>
                   <div className="border rounded-lg overflow-hidden max-h-64 overflow-y-auto">
-                    <table className="w-full text-xs">
+                    <div className="overflow-x-auto">
+                    <table className="w-full text-xs min-w-[520px]">
                       <thead className="bg-slate-50 sticky top-0">
                         <tr>
                           <th className="p-2 text-left">Row</th>
@@ -522,6 +525,7 @@ export default function Products() {
                         ))}
                       </tbody>
                     </table>
+                    </div>
                   </div>
                 </div>
               )}

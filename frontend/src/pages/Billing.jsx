@@ -134,7 +134,7 @@ export default function Billing() {
         subtitle="Aktifkan paket PRO untuk membuka semua fitur tanpa batas."
       />
 
-      <div className="p-8 space-y-6">
+      <div className="p-4 lg:p-8 space-y-6">
         {/* Status langganan */}
         <div className="card p-6">
           <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -223,7 +223,7 @@ export default function Billing() {
         <div>
           <h3 className="text-sm font-semibold text-slate-600 uppercase tracking-wider mb-3">Riwayat Invoice</h3>
           <div className="card overflow-x-auto">
-            <table className="table">
+            <table className="w-full min-w-[640px]">
               <thead>
                 <tr>
                   <th className="table-th">Tanggal</th>

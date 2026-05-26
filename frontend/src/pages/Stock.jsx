@@ -51,8 +51,9 @@ export default function Stock() {
         subtitle="Riwayat pergerakan barang"
         actions={<button onClick={() => setOpen(true)} className="btn-primary"><Plus size={18} /> Input Mutasi</button>}
       />
-      <div className="p-8">
+      <div className="p-4 lg:p-8">
         <div className="card overflow-hidden">
+          <div className="table-wrap">
           <table className="w-full">
             <thead>
               <tr>
@@ -83,6 +84,7 @@ export default function Stock() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
 
@@ -107,7 +109,7 @@ export default function Stock() {
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="label">Tipe</label>
               <select className="input" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>

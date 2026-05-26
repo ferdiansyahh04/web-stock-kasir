@@ -12,8 +12,9 @@ export default function Activities() {
   return (
     <div>
       <PageHeader title="Aktivitas" subtitle="Audit trail aksi karyawan" />
-      <div className="p-8">
+      <div className="p-4 lg:p-8">
         <div className="card overflow-hidden">
+          <div className="table-wrap">
           <table className="w-full">
             <thead>
               <tr>
@@ -41,6 +42,7 @@ export default function Activities() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     </div>

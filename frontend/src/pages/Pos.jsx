@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, Plus, Minus, Trash2, ScanLine, ShoppingCart, Printer, Pause, Play,
   X, UserPlus, Award, UserX, CreditCard, Wallet, QrCode, Smartphone,
-  Receipt, Sparkles, ChevronRight,
+  Receipt, Sparkles, ChevronRight, ChevronDown,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import clsx from 'clsx';
@@ -44,6 +44,10 @@ export default function Pos() {
   const [holdLabelOpen, setHoldLabelOpen] = useState(false);
   const [holdLabel, setHoldLabel] = useState('');
 
+  // Mobile cart drawer (slide up dari bawah). Di desktop drawer ini hidden,
+  // cart panel selalu visible di sisi kanan.
+  const [cartOpen, setCartOpen] = useState(false);
+
   // Modal konfirmasi pembayaran non-tunai (Transfer / QRIS).
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
 
@@ -63,6 +67,13 @@ export default function Pos() {
       .then((r) => setProducts(r.data.filter((p) => p.stock > 0)));
   };
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [q]);
+
+  // Detect "tipe device" cuma sekali saat mount supaya autofocus barcode
+  // tidak otomatis trigger keyboard di HP (mengganggu, kasir biasanya scan
+  // pakai bluetooth scanner / kamera). Di desktop tetap auto-focus supaya
+  // ergonomi keyboard cepat.
+  const isTouch = typeof window !== 'undefined'
+    && (window.matchMedia?.('(pointer: coarse)')?.matches || 'ontouchstart' in window);
 
   const add = (p) => {
     const ok = addItem(p, 1);
@@ -202,6 +213,7 @@ export default function Pos() {
       setPaid(0);
       setCustomer(null);
       setPointsRedeemed(0);
+      setCartOpen(false);
       load();
     } catch (err) {
       toastApiError(err, 'Gagal transaksi');
@@ -239,26 +251,27 @@ export default function Pos() {
   const totalQty = items.reduce((s, i) => s + i.quantity, 0);
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] bg-surface-muted">
+    <div className="flex flex-col lg:flex-row h-[calc(100vh-3.5rem)] bg-surface-muted">
       {/* ============== Produk list ============== */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Scan + search */}
         <div className="bg-surface border-b border-line p-3 lg:p-4 space-y-2.5">
           <form onSubmit={scan} className="flex gap-2">
-            <div className="relative flex-1">
+            <div className="relative flex-1 min-w-0">
               <ScanLine size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-500" />
               <input
                 ref={barcodeRef}
                 value={barcode}
                 onChange={(e) => setBarcode(e.target.value)}
-                className="input pl-10 pr-16 text-base font-mono"
+                className="input pl-10 pr-3 sm:pr-16 text-base font-mono"
                 placeholder="Scan atau ketik barcode, lalu Enter"
-                autoFocus
+                inputMode="text"
+                autoFocus={!isTouch}
               />
-              <span className="kbd absolute right-3 top-1/2 -translate-y-1/2">Enter</span>
+              <span className="kbd absolute right-3 top-1/2 -translate-y-1/2 hidden sm:inline-flex">Enter</span>
             </div>
-            <button className="btn-primary">
-              <Plus size={16} /> Tambah
+            <button className="btn-primary shrink-0">
+              <Plus size={16} /> <span className="hidden sm:inline">Tambah</span>
             </button>
           </form>
           <div className="relative">
@@ -273,7 +286,7 @@ export default function Pos() {
         </div>
 
         {/* Product grid */}
-        <div className="flex-1 overflow-auto p-3 lg:p-4">
+        <div className="flex-1 overflow-auto p-3 lg:p-4 pb-24 lg:pb-4">
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 lg:gap-3">
             {products.map((p) => {
               const inCart = items.find((i) => i.id === p.id);
@@ -337,8 +350,62 @@ export default function Pos() {
       </div>
 
       {/* ============== Cart panel ============== */}
-      <div className="w-full max-w-[440px] bg-surface border-l border-line flex flex-col">
-        <div className="p-4 border-b border-line flex items-center justify-between">
+      {/* Mobile floating bar — terlihat hanya kalau drawer tertutup, supaya
+          kasir bisa pindah ke checkout dengan satu tap. */}
+      {!cartOpen && items.length > 0 && (
+        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 p-3 pointer-events-none">
+          <button
+            onClick={() => setCartOpen(true)}
+            className="pointer-events-auto w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-brand-500 to-brand-700 text-white shadow-glow active:scale-[0.99] transition"
+          >
+            <div className="relative">
+              <ShoppingCart size={20} />
+              <span className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-white text-brand-700 text-[10px] font-bold flex items-center justify-center">
+                {totalQty}
+              </span>
+            </div>
+            <div className="flex-1 text-left">
+              <div className="text-[11px] uppercase tracking-wider opacity-90">
+                {items.length} produk · {totalQty} item
+              </div>
+              <div className="font-bold tnum">{formatRp(totalAfterRedeem)}</div>
+            </div>
+            <ChevronRight size={20} />
+          </button>
+        </div>
+      )}
+
+      {/* Mobile backdrop saat drawer terbuka */}
+      {cartOpen && (
+        <div
+          onClick={() => setCartOpen(false)}
+          className="lg:hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-30 animate-fade-in"
+        />
+      )}
+
+      <div className={clsx(
+        // Desktop: panel statis di sisi kanan.
+        'lg:relative lg:flex lg:w-[420px] xl:w-[440px] lg:max-w-[440px]',
+        // Mobile: bottom-sheet drawer yang slide up dari bawah.
+        'fixed lg:static inset-x-0 bottom-0 z-40 lg:z-auto',
+        'h-[88vh] lg:h-auto max-h-[88vh] lg:max-h-none',
+        'rounded-t-2xl lg:rounded-none',
+        'bg-surface border-t lg:border-t-0 border-l-0 lg:border-l border-line',
+        'flex flex-col',
+        'transition-transform duration-300 ease-out lg:transition-none',
+        cartOpen ? 'translate-y-0' : 'translate-y-full lg:translate-y-0',
+        'shadow-[0_-12px_32px_-12px_rgba(15,23,42,0.18)] lg:shadow-none',
+      )}>
+        {/* Drag handle untuk mobile */}
+        <button
+          onClick={() => setCartOpen(false)}
+          className="lg:hidden mx-auto mt-2 mb-1 p-1.5"
+          aria-label="Tutup keranjang"
+        >
+          <span className="block w-10 h-1 rounded-full bg-ink-faint/40" />
+        </button>
+
+        <div className="p-3 lg:p-4 border-b border-line flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-9 h-9 rounded-xl bg-brand-500/15 text-brand-700 dark:text-brand-300 flex items-center justify-center">
               <ShoppingCart size={17} />
@@ -369,6 +436,13 @@ export default function Pos() {
                 Bersihkan
               </button>
             )}
+            <button
+              onClick={() => setCartOpen(false)}
+              className="lg:hidden p-1.5 rounded-lg hover:bg-surface-muted text-ink-muted"
+              aria-label="Tutup"
+            >
+              <ChevronDown size={18} />
+            </button>
           </div>
         </div>
 

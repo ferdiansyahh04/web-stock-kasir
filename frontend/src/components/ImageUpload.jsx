@@ -70,7 +70,10 @@ export default function ImageUpload({ value, onUpload, onDelete, disabled, hint 
             className="w-40 h-40 object-cover rounded-xl border border-line bg-surface-muted"
             loading="lazy"
           />
-          <div className="absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/40 transition rounded-xl flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
+          {/* Desktop: muncul saat hover. Touch device tidak punya hover, jadi
+              tombol Ganti/Hapus juga ditampilkan permanen sebagai tombol kecil
+              di bawah preview. */}
+          <div className="absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/40 transition rounded-xl flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto">
             <button
               type="button"
               onClick={pick}
@@ -93,6 +96,25 @@ export default function ImageUpload({ value, onUpload, onDelete, disabled, hint 
               <Loader2 size={22} className="animate-spin text-brand-600" />
             </div>
           )}
+          {/* Tombol fallback untuk touch device (selalu kelihatan). */}
+          <div className="flex gap-2 mt-2 sm:hidden">
+            <button
+              type="button"
+              onClick={pick}
+              disabled={busy || disabled}
+              className="flex-1 px-3 py-1.5 bg-surface border border-line rounded-lg text-xs font-semibold text-ink hover:bg-surface-muted disabled:opacity-50"
+            >
+              Ganti
+            </button>
+            <button
+              type="button"
+              onClick={onRemove}
+              disabled={busy || disabled}
+              className="flex-1 px-3 py-1.5 bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 rounded-lg text-xs font-semibold hover:bg-rose-500/25 disabled:opacity-50"
+            >
+              Hapus
+            </button>
+          </div>
         </div>
       ) : (
         <button

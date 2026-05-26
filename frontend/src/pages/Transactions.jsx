@@ -23,7 +23,7 @@ export default function Transactions() {
   return (
     <div>
       <PageHeader title="Transaksi" subtitle="Riwayat penjualan" />
-      <div className="p-8">
+      <div className="p-4 lg:p-8">
         <div className="card mb-4 p-4 flex gap-3 items-end flex-wrap">
           <div>
             <label className="label text-xs">Dari</label>
@@ -37,6 +37,7 @@ export default function Transactions() {
         </div>
 
         <div className="card overflow-hidden">
+          <div className="table-wrap">
           <table className="w-full">
             <thead>
               <tr>
@@ -65,6 +66,7 @@ export default function Transactions() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
 

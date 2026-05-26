@@ -144,7 +144,7 @@ export default function Settings() {
         {loading ? (
           <div className="text-center py-12 text-ink-muted">Memuat...</div>
         ) : (
-          <div className="grid lg:grid-cols-2 gap-6">
+          <div className="grid lg:grid-cols-2 gap-4 lg:gap-6">
             <form onSubmit={save} className="space-y-6">
               {/* === Info Toko === */}
               <Section title="Info Toko" icon={SettingsIcon}>
@@ -153,7 +153,7 @@ export default function Settings() {
                   <input type="text" className="input" value={form.name} onChange={set('name')} required />
                   <p className="text-xs text-ink-faint mt-1">Tampil di header struk dan sidebar.</p>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="label">Email Kontak</label>
                     <input type="email" className="input" value={form.contactEmail} onChange={set('contactEmail')} />
@@ -205,7 +205,7 @@ export default function Settings() {
                     <CreditCard size={14} className="text-brand-600 dark:text-brand-400" />
                     Transfer Bank
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="label">Bank</label>
                       <input type="text" className="input" value={form.bankName} onChange={set('bankName')}
